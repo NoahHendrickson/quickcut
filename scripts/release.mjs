@@ -52,6 +52,7 @@ if (!fs.existsSync(keyPath)) throw new Error(`Missing signing key ${keyPath}`);
 run('npx', ['tauri', 'build', '--runner', 'cargo-xwin', '--target', 'x86_64-pc-windows-msvc'], {
   env: {
     ...process.env,
+    LC_ALL: 'en_US.UTF-8', // makensis crashes (std::bad_alloc) without a UTF-8 locale
     PATH: `/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:${process.env.PATH}`,
     TAURI_SIGNING_PRIVATE_KEY: fs.readFileSync(keyPath, 'utf8'),
     TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '',
