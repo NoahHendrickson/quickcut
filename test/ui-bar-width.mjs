@@ -1,6 +1,6 @@
 // Runs the real QuickCut frontend in Chrome with a mock Tauri bridge that
 // executes the same commands the Rust backend does (real ffprobe/ffmpeg).
-import { startApp } from './harness.mjs';
+import { startApp, check } from './harness.mjs';
 
 const { page, browser, server, SHOTS } = await startApp();
 await page.waitForFunction(() => typeof window.__dropHandler === 'function', null, { timeout: 20000 });
@@ -9,6 +9,12 @@ await page.waitForFunction(() => document.querySelector('#video').readyState >= 
 const rows = [];
 for (const w of [960, 1100, 1200, 1320, 1440, 1600, 1920]) {
   await page.setViewportSize({ width: w, height: 840 }); await page.mouse.move(w / 2, 300); await page.waitForTimeout(150);
+  check(`${w}px window: all four skips, ... and Split show, nothing overflows`, await page.evaluate(() => {
+    const right = document.querySelector('#watchbar').getBoundingClientRect().right + 0.5;
+    const buttons = [...document.querySelectorAll('#watchbar button')].filter((b) => b.offsetParent);
+    return ['w-back10', 'w-back5', 'w-fwd5', 'w-fwd10', 'w-more', 'w-split'].every((id) => buttons.some((b) => b.id === id))
+      && buttons.every((b) => b.getBoundingClientRect().right <= right);
+  }));
   rows.push(await page.evaluate((w) => {
     const bar = document.querySelector('#watchbar').getBoundingClientRect();
     const scrub = document.querySelector('#w-scrub').getBoundingClientRect();

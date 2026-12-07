@@ -1244,7 +1244,7 @@ function syncAll() {
   document.body.classList.toggle('mode-edit', S.mode === 'edit');
   // Watching a preview copy (format the webview can't decode)? Say so; exports still use the original.
   $('#w-proxy').hidden = $('#e-proxy').hidden = !(has && S.usingProxy);
-  for (const id of ['#w-play', '#w-prev-frame', '#w-next-frame', '#w-back5', '#w-fwd5', '#w-back10', '#w-fwd10', '#w-split']) $(id).disabled = !has;
+  for (const id of ['#w-play', '#w-more', '#w-back5', '#w-fwd5', '#w-back10', '#w-fwd10', '#w-split']) $(id).disabled = !has;
   renderWatch();
   for (const id of ['#btn-play', '#btn-to-start', '#btn-back10', '#btn-back5', '#btn-fwd5', '#btn-fwd10', '#btn-export']) $(id).disabled = !has || (id === '#btn-export' && S.busy === 'export');
 
@@ -1530,6 +1530,7 @@ async function runExport(src, plan, outputPath) {
 // ---------------------------------------------------------------------------
 function setMode(mode) {
   if (S.mode === mode) return;
+  closeMenu(); // its button is about to be hidden
   // Marked a moment in Watch? Make it the trim when you start editing.
   if (mode === 'edit' && S.path) {
     const { a, b } = S.loop;
@@ -1775,19 +1776,23 @@ scrub.addEventListener('pointermove', (e) => {
 });
 scrub.addEventListener('pointerleave', () => ($('#w-hover').hidden = true));
 
-// Frame stepping buttons repeat while held, like the arrow keys.
+// Frame stepping (in the ... menu) repeats while held, like the arrow keys.
 function holdRepeat(btn, fn) {
   let timer = null;
   const stop = () => { clearTimeout(timer); clearInterval(timer); timer = null; };
   btn.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || btn.disabled) return;
     fn();
-    timer = setTimeout(() => { timer = setInterval(fn, 70); }, 350);
+    // The menu can close mid-hold (Esc), and then no pointerup arrives.
+    timer = setTimeout(() => { timer = setInterval(() => (btn.isConnected ? fn() : stop()), 70); }, 350);
   });
+  btn.addEventListener('click', (e) => { if (!e.detail) fn(); }); // Enter on a focused button
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(ev, stop);
 }
-holdRepeat($('#w-prev-frame'), () => stepFrame(-1));
-holdRepeat($('#w-next-frame'), () => stepFrame(1));
+$('#w-more').addEventListener('click', (e) => openMenu(e.currentTarget, [
+  { icon: 'frame-back', label: 'Previous frame', hint: '←', hold: () => stepFrame(-1) },
+  { icon: 'frame-fwd', label: 'Next frame', hint: '→', hold: () => stepFrame(1) },
+]));
 $('#w-play').addEventListener('click', togglePlay);
 $('#w-back5').addEventListener('click', () => seek(currentT() - 5));
 $('#w-fwd5').addEventListener('click', () => seek(currentT() + 5));
@@ -2643,12 +2648,14 @@ $('#tl-scroll').addEventListener('pointerdown', (e) => {
 // ---------------------------------------------------------------------------
 // Timeline rows: each effect's controls sit at the left of its lane
 // ---------------------------------------------------------------------------
-// Pop-up menu for the value pickers. items: { label, hint, on, run, extras: [{ icon, title, run }] },
+// Pop-up menu. items: { label, icon, hint, on, run, extras: [{ icon, title, run }] }, with `hold` instead
+// of `run` for an action that repeats while held and leaves the menu open,
 // { title }, '-', or { input: { label, value, placeholder, apply(text) -> false if invalid } }.
 let popMenu = null;
 function closeMenu() {
   if (!popMenu) return;
   popMenu.el.remove();
+  popMenu.anchor.classList.remove('menu-open');
   popMenu = null;
 }
 function openMenu(anchor, items) {
@@ -2687,6 +2694,7 @@ function openMenu(anchor, items) {
     b.className = it.on ? 'on' : '';
     const label = document.createElement('span');
     label.textContent = it.label;
+    if (it.icon) { label.className = 'lead'; label.insertAdjacentHTML('afterbegin', icon(it.icon)); }
     b.appendChild(label);
     if (it.on) b.insertAdjacentHTML('beforeend', icon('check'));
     else if (it.hint) {
@@ -2695,7 +2703,8 @@ function openMenu(anchor, items) {
       k.textContent = it.hint;
       b.appendChild(k);
     }
-    b.addEventListener('click', () => { closeMenu(); it.run(); });
+    if (it.hold) holdRepeat(b, it.hold);
+    else b.addEventListener('click', () => { closeMenu(); it.run(); });
     if (!it.extras) { el.appendChild(b); continue; }
     const row = document.createElement('div');
     row.className = 'item-row';
@@ -2719,6 +2728,7 @@ function openMenu(anchor, items) {
   el.style.top = `${below ? r.bottom + 6 : Math.max(8, over - 6 - el.offsetHeight)}px`;
   el.style.left = `${clamp(r.left, 8, innerWidth - el.offsetWidth - 8)}px`;
   popMenu = { el, anchor };
+  anchor.classList.add('menu-open');
 }
 document.addEventListener('pointerdown', (e) => {
   if (popMenu && !popMenu.el.contains(e.target) && !popMenu.anchor.contains(e.target)) closeMenu();
