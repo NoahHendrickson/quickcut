@@ -150,14 +150,14 @@ check(JSON.stringify(await names('#recent-grid')) === '["Clutch round.mp4"]', 'r
 await page.click('#folder-grid .vcard:nth-child(3)');
 await page.waitForFunction(() => document.title.startsWith('Ranked match.mp4'), null, { timeout: 10000 });
 check(await page.isHidden('#empty-state'), 'home hidden once a video is open');
-// Volume slider (Watch bar): blue up to the knob
+// Volume slider (Watch bar): filled up to the knob
 await page.keyboard.press('w');
 await page.hover('.pb-vol');
 await page.waitForTimeout(250);
 const vol = await page.locator('#w-volume').boundingBox();
-await page.mouse.click(vol.x + 7 + 0.4 * (vol.width - 14), vol.y + vol.height / 2);
+await page.mouse.click(vol.x + 5 + 0.4 * (vol.width - 10), vol.y + vol.height / 2);
 await page.waitForTimeout(150);
-const v = await page.$eval('#w-volume', (el) => [el.value, el.style.getPropertyValue('--v')]);
+const v = await page.$eval('#w-volume', (el) => [el.value, el.parentElement.style.getPropertyValue('--p')]);
 check(v[0] === v[1] && Math.abs(Number(v[0]) - 0.4) < 0.05, `volume fill follows the knob (${v.join(' / ')})`);
 await page.screenshot({ path: `${SHOTS}/98-volume.png`, clip: { x: vol.x - 40, y: vol.y - 14, width: vol.width + 60, height: vol.height + 28 } });
 const rec = await page.evaluate(() => JSON.parse(localStorage.getItem('qc.recent')));

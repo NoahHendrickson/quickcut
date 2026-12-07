@@ -11,7 +11,7 @@ await page.mouse.move(600, 200); await page.waitForTimeout(250);
 // Render just the labels' ink and the track's ink on a flat background, then find their vertical centres.
 const measure = async (label) => {
   // (A constructed stylesheet: the app's Content-Security-Policy turns an injected <style> away.)
-  await page.evaluate((css) => { const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; }, '#watchbar{background:#fff!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important} #w-head,#w-progress,#w-buffer{visibility:hidden!important} #w-track{background:#000!important}');
+  await page.evaluate((css) => { const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; }, '#watchbar{background:#fff!important} .pb-time{color:#000!important} #w-head,#w-progress{visibility:hidden!important} #w-track{background:#000!important}');
   const r = await page.evaluate(() => {
     const t = document.querySelector('#w-time').getBoundingClientRect(), e = document.querySelector('#w-total').getBoundingClientRect(), k = document.querySelector('#w-track').getBoundingClientRect();
     return { t: [t.left, t.top, t.width, t.height], e: [e.left, e.top, e.width, e.height], k: [k.left, k.top, k.width, k.height] };

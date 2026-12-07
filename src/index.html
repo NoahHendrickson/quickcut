@@ -118,21 +118,19 @@
         </div>
         <div class="pb-vol">
           <button class="pb-square" id="w-mute" title="Mute (M) · ↑ ↓ change the volume"><svg><use href="#i-volume"/></svg></button>
-          <input type="range" id="w-volume" min="0" max="1" step="0.02" aria-label="Volume" />
+          <span class="range-track"><input type="range" id="w-volume" min="0" max="1" step="0.02" aria-label="Volume" /></span>
         </div>
       </div>
       <div class="pb-seek">
         <button class="pb-time" id="w-time" title="Click to switch between time and frame number">0:00</button>
         <div id="w-scrub">
-          <div id="w-track"><div id="w-buffer"></div><div id="w-progress"></div></div>
+          <div id="w-track"><div id="w-progress"></div></div>
           <div id="w-loop"></div>
           <div id="w-la" class="w-lhandle"><i></i></div>
           <div id="w-lb" class="w-lhandle"><i></i></div>
           <div id="w-head"></div>
           <span id="w-hover" class="tip" hidden></span>
           <!-- Quick trim -->
-          <div id="w-dim-l" class="w-dim"></div>
-          <div id="w-dim-r" class="w-dim"></div>
           <div id="w-sel"></div>
           <div id="w-h-in" class="w-handle"><i></i></div>
           <div id="w-h-out" class="w-handle"><i></i></div>
@@ -184,7 +182,7 @@
           <span class="vsep"></span>
           <div class="zoom" title="Zoom the timeline (or scroll on it)">
             <button class="icon-btn" id="zoom-out" title="Zoom out (−)"><svg><use href="#i-zoom-out"/></svg></button>
-            <input type="range" id="zoom-slider" min="0" max="1000" value="0" aria-label="Timeline zoom" />
+            <span class="range-track"><input type="range" id="zoom-slider" min="0" max="1000" value="0" aria-label="Timeline zoom" /></span>
             <button class="icon-btn" id="zoom-in" title="Zoom in (+)"><svg><use href="#i-zoom-in"/></svg></button>
             <button class="pb-btn" id="zoom-sel" title="Fit the timeline to your trim (F)"><svg><use href="#i-zoom-sel"/></svg>Fit trim</button>
             <button class="pb-btn" id="zoom-fit" title="Show the whole video (0)">All</button>

@@ -621,6 +621,9 @@ function tick() {
 }
 requestAnimationFrame(tick);
 
+/** Sliders (.range-track): the gradient fills up to the knob. */
+const fillSlider = (el) => el.parentElement.style.setProperty('--p', (el.value - el.min) / (el.max - el.min));
+
 /** Player volume (and mute) apply in both modes; in Edit the clip's own volume scales it too. */
 function applyPreviewVolume() {
   const clip = S.mode === 'edit' ? Math.min(1, S.origVolume) : 1;
@@ -631,7 +634,7 @@ function applyPreviewVolume() {
   $('#w-mute').title = quiet ? 'Unmute (M)' : 'Mute (M) · ↑ ↓ change the volume';
   const slider = $('#w-volume');
   if (document.activeElement !== slider) slider.value = settings.muted ? 0 : settings.previewVolume;
-  slider.style.setProperty('--v', slider.value); // the track fills blue up to the knob
+  fillSlider(slider);
 }
 function setVolume(v) {
   settings.previewVolume = Math.round(clamp(v, 0, 1) * 100) / 100;
@@ -886,6 +889,7 @@ function renderTimeline() {
   if (has) {
     const span = S.view.end - S.view.start;
     if (document.activeElement !== $('#zoom-slider')) $('#zoom-slider').value = spanToSlider(span);
+    fillSlider($('#zoom-slider'));
     $('#zoom-fit').disabled = $('#zoom-out').disabled = !isZoomed();
     $('#zoom-in').disabled = span <= minSpan() + 1e-6;
   }
@@ -1575,7 +1579,7 @@ addEventListener('resize', async () => {
   if (!isFullscreen() || !appWindow.isFullscreen) return;
   if (!(await appWindow.isFullscreen())) setFullscreen(false);
 });
-// Watch controls behave like an auto-hiding Dock: they slide away after a moment without
+// In full screen the Watch controls behave like an auto-hiding Dock: they slide away after a moment without
 // mouse movement (playing or paused) and come straight back when the mouse moves.
 const IDLE_MS = 900;
 let idleTimer = null;
@@ -1588,6 +1592,7 @@ function controlsInUse() {
 }
 function hideControls() {
   clearTimeout(idleTimer);
+  if (!isFullscreen()) return; // in a window the bar is docked below the video
   if (controlsInUse()) return (idleTimer = setTimeout(hideControls, IDLE_MS));
   document.body.classList.add('idle');
 }
@@ -1635,8 +1640,7 @@ const fmtRate = (v) => (Number.isInteger(v) ? v.toFixed(1) : fmtSpeed(v));
 function renderWatchTime(t) {
   lastWatchT = t;
   const d = duration() || 1;
-  const pct = `${clamp(t / d, 0, 1) * 100}%`;
-  $('#w-progress').style.width = pct;
+  $('#w-progress').style.setProperty('--p', clamp(t / d, 0, 1));
   $('#w-head').style.left = playheadLeft(t, d);
   const n = frameAt(t);
   const time = $('#w-time');
@@ -1645,9 +1649,9 @@ function renderWatchTime(t) {
   time.title = `${settings.showFrames ? fmt(t) : `Frame ${n.toLocaleString()}`} of ${frameCount().toLocaleString()} · ${Math.round(fps() * 100) / 100} fps\nClick to show ${settings.showFrames ? 'the time' : 'frame numbers'}`;
 }
 /**
- * Where to draw the playhead. With anchors on the bar (trim knobs or loop ends), it never sits
- * under one: within an anchor's width it's drawn against the anchor's inner edge instead
- * (right of the start anchor, left of the end anchor), as in the design.
+ * Where to draw the playhead. With knobs on the bar (trim knobs or loop ends), it never sits
+ * on one: within a knob's width it's drawn just inside it instead (right of the start knob,
+ * left of the end knob).
  */
 function playheadLeft(t, d) {
   const w = scrub.clientWidth;
@@ -1655,10 +1659,10 @@ function playheadLeft(t, d) {
   const ends = S.quick ? [S.inT, S.outT] : a != null && b != null ? [a, b] : null;
   if (!ends || !w) return `${clamp(t / d, 0, 1) * 100}%`;
   let x = clamp(t / d, 0, 1) * w;
-  // Anchor bodies span 7px either side of their time; on the inner side the fillet and neck add 3px.
+  // Around each time: a 4px knob with 3px of fill on its outer side.
   const [s0, e0] = ends.map((v) => (v / d) * w);
-  const OUT = 8; // outer side: the 2px stem's centre touching the body
-  const IN = 11; // inner side: just past the fillet
+  const OUT = 6; // outer side: the 2px stem against the end of the fill
+  const IN = 6; // inner side: the same distance from the knob
   if (x > s0 - OUT && x < s0 + IN) x = x >= s0 - 0.5 ? s0 + IN : s0 - OUT;
   if (x > e0 - IN && x < e0 + OUT) x = x <= e0 + 0.5 ? e0 - IN : e0 + OUT;
   return `${x}px`;
@@ -1805,8 +1809,6 @@ const nudgeWatchRate = (dir) => {
   const next = dir > 0 ? WATCH_SPEEDS.find((v) => v > r + 1e-6) : [...WATCH_SPEEDS].reverse().find((v) => v < r - 1e-6);
   if (next) setWatchRate(next);
 };
-// The speed menu is the shared pop-up (on the page, not inside the frosted bar: an element
-// that blurs what's behind it can't contain another one that does).
 function openSpeedMenu() {
   const r = S.watchRate;
   const custom = !MENU_SPEEDS.some((v) => Math.abs(v - r) < 1e-6);
@@ -2028,10 +2030,6 @@ function renderQuickTrim() {
   const d = duration() || 1;
   const pi = (S.inT / d) * 100;
   const po = (S.outT / d) * 100;
-  $('#w-dim-l').style.left = '0';
-  $('#w-dim-l').style.width = `${pi}%`;
-  $('#w-dim-r').style.left = `${po}%`;
-  $('#w-dim-r').style.width = `${100 - po}%`;
   $('#w-sel').style.left = `${pi}%`;
   $('#w-sel').style.width = `${po - pi}%`;
   $('#w-h-in').style.left = `${pi}%`;
@@ -2657,7 +2655,7 @@ function openMenu(anchor, items) {
   if (popMenu && popMenu.anchor === anchor) return closeMenu();
   closeMenu();
   const el = document.createElement('div');
-  el.className = anchor.closest('#watchbar') ? 'menu pop frost' : 'menu pop';
+  el.className = 'menu pop';
   for (const it of items) {
     if (it === '-') { el.insertAdjacentHTML('beforeend', '<div class="sep"></div>'); continue; }
     if (it.title) {
@@ -2714,10 +2712,11 @@ function openMenu(anchor, items) {
     el.appendChild(row);
   }
   document.body.appendChild(el);
-  // Below the button if it fits, else above.
+  // Below the button if it fits, else above (clear of the whole Watch bar).
   const r = anchor.getBoundingClientRect();
+  const over = (anchor.closest('#watchbar') || anchor).getBoundingClientRect().top;
   const below = r.bottom + 6 + el.offsetHeight <= innerHeight - 8;
-  el.style.top = `${below ? r.bottom + 6 : Math.max(8, r.top - 6 - el.offsetHeight)}px`;
+  el.style.top = `${below ? r.bottom + 6 : Math.max(8, over - 6 - el.offsetHeight)}px`;
   el.style.left = `${clamp(r.left, 8, innerWidth - el.offsetWidth - 8)}px`;
   popMenu = { el, anchor };
 }
