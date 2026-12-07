@@ -32,16 +32,16 @@
   /* controls */
   --face: #444;
   --face-hover: #4d4d4d;
-  --face-pressed: #3c3c3c;
+  --face-pressed: #5b5b5b;            /* held down, or its menu is open: flat and lighter, never sunken */
   --field: rgba(255, 255, 255, 0.08);
   --field-hover: rgba(255, 255, 255, 0.12);
   --radius: 6px;
   --halo: 0 0 1px 1px rgba(0, 0, 0, 0.32);
-  --pressed: inset 0 1px 3px rgba(0, 0, 0, 0.4);
 
   /* accent */
   --accent: #2a86ff;
   --accent-hover: #4796ff;
+  --accent-pressed: #6aaaff;
   --accent-text: #8fc0ff;             /* "changed" values */
   --accent-border: rgba(255, 255, 255, 0.32);
   --gradient: linear-gradient(90deg, #1552fa, #1f93ff);
@@ -103,7 +103,7 @@ kbd {
   transition: background-color 0.12s;
 }
 :is(.btn, .pb-btn, .pb-face, .icon-btn.boxed, .chips button, button.pill):hover:not(:disabled) { background: var(--face-hover); }
-:is(.btn, .pb-btn, .pb-face, .icon-btn.boxed, .chips button, button.pill):active:not(:disabled) { background: var(--face-pressed); box-shadow: var(--halo), var(--pressed); }
+:is(.btn, .pb-btn, .pb-face, .icon-btn.boxed, .chips button, button.pill):is(:active:not(:disabled), .menu-open) { background: var(--face-pressed); }
 :is(.btn, .pb-btn, .play-btn, .pb-face, .chips button):disabled { opacity: 0.45; cursor: default; }
 .btn, .pb-btn {
   height: 32px;
@@ -120,9 +120,10 @@ kbd {
 /* Primary: solid blue */
 .btn.primary, .pb-btn.primary, .play-btn, .chips button.on { background: var(--accent); border-color: var(--accent-border); box-shadow: var(--halo); }
 :is(.btn.primary, .pb-btn.primary, .play-btn, .chips button.on):hover:not(:disabled) { background: var(--accent-hover); }
-:is(.btn.primary, .pb-btn.primary, .play-btn, .chips button.on):active:not(:disabled) { background: var(--accent); box-shadow: var(--halo), var(--pressed); }
+:is(.btn.primary, .pb-btn.primary, .play-btn, .chips button.on):is(:active:not(:disabled), .menu-open) { background: var(--accent-pressed); }
 .btn.danger, .btn.primary.replace, .btn.primary.confirm { background: var(--red); border-color: var(--accent-border); }
 :is(.btn.danger, .btn.primary.replace, .btn.primary.confirm):hover:not(:disabled) { background: #f55f3d; }
+:is(.btn.danger, .btn.primary.replace, .btn.primary.confirm):active:not(:disabled) { background: #f77d61; }
 .btn.update { color: var(--ok); }
 /* Bare icon button: no face until hovered */
 .icon-btn {
@@ -240,12 +241,10 @@ body.empty #vframe { display: none; }
    button in the Watch bar and the editor's top row. */
 .play-btn, .pb-icon, .pb-square, .pb-face { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; flex-shrink: 0; }
 .play-btn svg { width: 20px; height: 20px; stroke-width: 1.5; }
-.pb-face.menu-open { background: var(--face-pressed); box-shadow: var(--halo), var(--pressed); }
 .pb-skip { display: flex; align-items: center; gap: 4px; }
 /* Joined into one segmented control, with one halo around all of it (each button's own would notch the seams) */
 .pb-seg { display: flex; border-radius: var(--radius); box-shadow: var(--halo); }
 .pb-seg > .pb-face { border-radius: 0; box-shadow: none; }
-.pb-seg > .pb-face:active:not(:disabled) { box-shadow: var(--pressed); }
 .pb-seg > .pb-face + .pb-face { margin-left: -1px; }
 .pb-seg > .pb-face:first-child { border-radius: var(--radius) 0 0 var(--radius); }
 .pb-seg > .pb-face:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
@@ -308,6 +307,7 @@ button.pill svg:not(.caret) { width: 14px; height: 14px; color: var(--text-2); }
 /* Empty rows: a quiet "+ Add" that lights up on hover */
 button.pill.ghost { background: none; border-color: transparent; box-shadow: none; color: var(--text-2); margin-left: -9px; }
 button.pill.ghost:hover:not(:disabled) { background: var(--hover); color: #fff; }
+button.pill.ghost:is(:active:not(:disabled), .menu-open) { background: rgba(255, 255, 255, 0.16); color: #fff; }
 button.pill.ghost:hover svg:not(.caret) { color: #fff; }
 .mini { width: 24px; height: 26px; padding: 0; flex-shrink: 0; border: none; border-radius: var(--radius); background: none; color: var(--text-2); display: grid; place-items: center; cursor: pointer; }
 .mini:hover { background: var(--hover); color: #fff; }
@@ -317,6 +317,10 @@ button.pill.ghost:hover svg:not(.caret) { color: #fff; }
 
 /* Pop-up menus (value pickers in the rows) */
 .menu.pop { position: fixed; bottom: auto; right: auto; max-height: 70vh; overflow-y: auto; }
+/* A menu's shadow never falls on the button that opened it: the Watch bar covers it, and in the editor
+   the button itself comes forward. */
+.menu.over-bar { z-index: 19; }
+button.pill.menu-open { position: relative; z-index: 31; }
 .menu .title { padding: 6px 8px 2px; color: var(--text-3); font-size: 12px; }
 .menu .item-row { display: flex; align-items: center; }
 .menu .item-row > button:first-child { flex: 1; min-width: 0; }
@@ -616,6 +620,7 @@ body.looping #w-progress { display: none; }
 .pb-split > .pb-btn:first-child { border-radius: var(--radius) 0 0 var(--radius); }
 .pb-split > .pb-btn:nth-child(2) { border-radius: 0 var(--radius) var(--radius) 0; margin-left: -1px; min-width: 52px; justify-content: space-between; font-variant-numeric: tabular-nums; }
 .pb-split.changed > .pb-btn:not(.primary), .pb-split.changed > .pb-btn:not(.primary) svg, #w-mag { color: var(--accent-text); }
+#w-speed.menu-open > #w-speed-val { background: var(--face-pressed); } /* this menu belongs to the pair */
 svg.caret { width: 14px; height: 14px; color: var(--text-2); }
 .menu { position: absolute; right: 0; bottom: calc(100% + 8px); min-width: 168px; padding: 4px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--float); box-shadow: var(--shadow); z-index: 30; display: flex; flex-direction: column; }
 .menu button { height: 28px; padding: 0 8px; border: none; border-radius: var(--radius); background: none; color: #fff; text-align: left; font-variant-numeric: tabular-nums; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
