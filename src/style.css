@@ -1,14 +1,14 @@
 /* Look: the same as Dither Studio. Solid charcoal surfaces, raised controls with a hairline border and
    a 1px dark halo, and filled sliders with a slim white knob. The colours are QuickCut's own: blue, not violet. */
 @font-face {
-  font-family: "Geist";
-  src: url("fonts/Geist-Variable.woff2") format("woff2");
+  font-family: "Cinnabar Interface";
+  src: url("fonts/CinnabarInterface-Variable.woff2") format("woff2");
   font-weight: 100 900;
   font-display: block;
 }
 @font-face {
-  font-family: "Geist Mono";
-  src: url("fonts/GeistMono-Variable.woff2") format("woff2");
+  font-family: "Cinnabar Interface Mono";
+  src: url("fonts/CinnabarInterfaceMono-Variable.woff2") format("woff2");
   font-weight: 100 900;
   font-display: block;
 }
@@ -44,7 +44,7 @@
   --accent-hover: #4796ff;
   --accent-text: #8fc0ff;             /* "changed" values */
   --accent-border: rgba(255, 255, 255, 0.32);
-  --gradient: linear-gradient(90deg, #6fb1ff, #2a86ff);
+  --gradient: linear-gradient(90deg, #1552fa, #1f93ff);
   --focus: #6fb1ff;
   --focus-border: rgba(111, 177, 255, 0.7);
 
@@ -55,8 +55,9 @@
   --red: #f24822;
 
   --shadow: var(--halo), 0 12px 32px rgba(0, 0, 0, 0.4);
-  --sans: "Geist", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --mono: "Geist Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --sans: "Cinnabar Interface", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  /* The mono is ASCII only: · – … × come from Cinnabar Interface */
+  --mono: "Cinnabar Interface Mono", "Cinnabar Interface", ui-monospace, "Cascadia Mono", Consolas, monospace;
   color-scheme: dark;
 }
 
@@ -92,7 +93,7 @@ kbd {
 
 /* ---------- Buttons ---------- */
 /* Raised control: every button with a face */
-.btn, .pb-btn, .play-btn, .icon-btn.boxed, .chips button, button.pill {
+.btn, .pb-btn, .play-btn, .pb-face, .icon-btn.boxed, .chips button, button.pill {
   border: 1px solid var(--hairline);
   border-radius: var(--radius);
   background: var(--face);
@@ -101,9 +102,9 @@ kbd {
   cursor: pointer;
   transition: background-color 0.12s;
 }
-:is(.btn, .pb-btn, .icon-btn.boxed, .chips button, button.pill):hover:not(:disabled) { background: var(--face-hover); }
-:is(.btn, .pb-btn, .icon-btn.boxed, .chips button, button.pill):active:not(:disabled) { background: var(--face-pressed); box-shadow: var(--halo), var(--pressed); }
-:is(.btn, .pb-btn, .play-btn, .chips button):disabled { opacity: 0.45; cursor: default; }
+:is(.btn, .pb-btn, .pb-face, .icon-btn.boxed, .chips button, button.pill):hover:not(:disabled) { background: var(--face-hover); }
+:is(.btn, .pb-btn, .pb-face, .icon-btn.boxed, .chips button, button.pill):active:not(:disabled) { background: var(--face-pressed); box-shadow: var(--halo), var(--pressed); }
+:is(.btn, .pb-btn, .play-btn, .pb-face, .chips button):disabled { opacity: 0.45; cursor: default; }
 .btn, .pb-btn {
   height: 32px;
   padding: 0 8px;
@@ -235,17 +236,26 @@ body.mode-edit #watchbar { display: none; }
 body.empty #vframe { display: none; }
 
 /* ---------- Shared playback controls (Watch bar + editor) ---------- */
-/* Icon buttons: no default button padding (it pushed icons 2px off-centre), and the same 36px square
-   as the play button. */
-.play-btn, .pb-icon, .pb-square { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; flex-shrink: 0; }
-.play-btn svg { width: 24px; height: 24px; stroke-width: 1.5; }
-.pb-skip { display: flex; align-items: center; }
+/* Icon buttons: no default button padding (it pushed icons 2px off-centre), and 32px like every other
+   button in the Watch bar and the editor's top row. */
+.play-btn, .pb-icon, .pb-square, .pb-face { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; flex-shrink: 0; }
+.play-btn svg { width: 20px; height: 20px; stroke-width: 1.5; }
+.pb-face.menu-open { background: var(--face-pressed); box-shadow: var(--halo), var(--pressed); }
+.pb-skip { display: flex; align-items: center; gap: 4px; }
+/* Joined into one segmented control, with one halo around all of it (each button's own would notch the seams) */
+.pb-seg { display: flex; border-radius: var(--radius); box-shadow: var(--halo); }
+.pb-seg > .pb-face { border-radius: 0; box-shadow: none; }
+.pb-seg > .pb-face:active:not(:disabled) { box-shadow: var(--pressed); }
+.pb-seg > .pb-face + .pb-face { margin-left: -1px; }
+.pb-seg > .pb-face:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.pb-seg > .pb-face:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+.pb-seg > .pb-face:focus-visible { position: relative; z-index: 1; }
 .pb-icon, .pb-square { border: none; border-radius: var(--radius); background: none; color: #fff; cursor: pointer; transition: background-color 0.12s; }
 .pb-icon:hover:not(:disabled), .pb-square:hover:not(:disabled) { background: var(--hover); color: #fff; }
 .pb-icon:active:not(:disabled), .pb-square:active:not(:disabled) { background: rgba(255, 255, 255, 0.12); }
 .pb-icon:disabled, .pb-square:disabled { opacity: 0.35; cursor: default; }
 /* Playback icons at 20px with ~1.5px lines: crisp at 100% Windows scaling (the 16px versions blurred) */
-.pb-icon svg, .pb-square svg { width: 20px; height: 20px; stroke-width: 1.8; }
+:is(.pb-icon, .pb-square, .pb-face) svg { width: 20px; height: 20px; stroke-width: 1.8; }
 /* Time labels: 14px is the size whose digits centre exactly on the seek bar's line at 100%, 125%
    and 200% scaling (measured on rendered pixels); 13px and 12px sit up to 0.75px off. */
 .pb-time { border: none; background: none; padding: 0; color: #fff; font: 400 14px/16px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; }
@@ -548,7 +558,7 @@ select { -webkit-appearance: none; appearance: none; padding: 0 30px 0 8px; curs
 select:hover { background-color: var(--field-hover); }
 select option { background: var(--float); }
 .bar.grow { flex: 1; min-width: 120px; }
-#export-status { color: var(--text-2); font-size: 12px; white-space: nowrap; }
+#export-status { color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #export-result { gap: 10px; }
 #export-result .ok { display: inline-flex; align-items: center; gap: 6px; }
 #export-result .ok svg { color: var(--ok); }
@@ -611,6 +621,8 @@ svg.caret { width: 14px; height: 14px; color: var(--text-2); }
 .menu button { height: 28px; padding: 0 8px; border: none; border-radius: var(--radius); background: none; color: #fff; text-align: left; font-variant-numeric: tabular-nums; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .menu button:hover { background: var(--hover); }
 .menu button .k { color: var(--text-3); font-size: 12px; }
+.menu .lead { display: flex; align-items: center; gap: 8px; }
+.menu .lead svg { color: var(--text-2); }
 .menu .sep { height: 1px; margin: 4px 2px; background: var(--hairline); }
 .menu label { display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px 8px; height: 32px; color: var(--text-2); }
 .menu input { width: 64px; height: 26px; margin-left: auto; padding: 0 8px; border-radius: var(--radius); border: 1px solid var(--hairline); background: var(--field); color: #fff; font: 400 13px var(--sans); text-align: right; outline: none; user-select: text; -webkit-user-select: text; }
@@ -641,15 +653,16 @@ body.knobtip #w-head { opacity: 0; }
   #w-full-edit, #w-split { font-size: 0; gap: 0; }
 }
 @media (max-width: 1500px) {
-  #w-back10, #w-fwd10, #btn-help { display: none; }
+  #btn-help { display: none; }
 }
 @media (max-width: 1250px) {
-  #w-back5, #w-fwd5 { display: none; }
   #w-loop-btn { font-size: 0; gap: 0; }
 }
 @media (max-width: 1050px) {
   #btn-open { display: none; }
   #w-trim { font-size: 0; gap: 0; }
+  #w-speed-btn { display: none; } /* the value opens the same menu */
+  #w-speed-val { border-radius: var(--radius); margin-left: 0; }
   .pbar { gap: 12px; }
 }
 
@@ -778,5 +791,5 @@ body:is(.quicktrim, .looping) #w-hover.tip { bottom: 40px; }  /* above the playh
 /* Hugeicons are drawn for a 1.5 stroke; high-resolution screens show them as designed.
    (The heavier stroke is only for 100% scaling, where thin lines blur.) */
 @media (min-resolution: 1.5dppx) {
-  svg, .pb-icon svg, .pb-square svg { stroke-width: 1.5; }
+  svg, :is(.pb-icon, .pb-square, .pb-face) svg { stroke-width: 1.5; }
 }

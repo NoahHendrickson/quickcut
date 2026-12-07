@@ -1,6 +1,6 @@
 // Runs the real QuickCut frontend in Chrome with a mock Tauri bridge that
 // executes the same commands the Rust backend does (real ffprobe/ffmpeg).
-import { startApp } from './harness.mjs';
+import { startApp, check } from './harness.mjs';
 
 const { page, browser, server, errors, SHOTS } = await startApp();
 const st = () => page.evaluate(() => {
@@ -41,12 +41,41 @@ await log('+9 frames');
 await page.keyboard.press('ArrowLeft');
 await page.waitForTimeout(200);
 await log('-1 frame');
-// Hold the "next frame" button for ~1s
-const nb = await page.locator('#w-next-frame').boundingBox();
+// The ... menu: it stays open while you step
+const frame = () => page.evaluate(() => Math.floor(document.querySelector('#video').currentTime * 60 + 1e-6));
+const item = (name) => page.locator('.menu.pop button', { hasText: name });
+await page.click('#w-more'); await page.waitForTimeout(150);
+await page.screenshot({ path: `${SHOTS}/60b-frame-menu.png` });
+const f0 = await frame();
+for (let i = 0; i < 3; i++) { await item('Next frame').click(); await page.waitForTimeout(120); }
+const f1 = await frame();
+check('... menu: three clicks on Next frame move three frames', f1 === f0 + 3, `${f0} -> ${f1}`);
+await item('Previous frame').click(); await page.waitForTimeout(200);
+check('... menu: Previous frame moves one back', (await frame()) === f1 - 1);
+await page.keyboard.press('ArrowRight'); await page.waitForTimeout(200);
+check('... menu: the arrow keys still step with it open', (await frame()) === f1);
+check('... menu: stays open while stepping', await item('Next frame').isVisible());
+// Hold "Next frame" for ~1s
+const nb = await item('Next frame').boundingBox();
 await page.mouse.move(nb.x + nb.width / 2, nb.y + nb.height / 2);
 await page.mouse.down(); await page.waitForTimeout(1000); await page.mouse.up();
 await page.waitForTimeout(250);
 await log('held next 1s');
+check('... menu: holding Next frame repeats', (await frame()) > f1 + 4, `${f1} -> ${await frame()}`);
+// Esc while holding closes the menu and stops the stepping
+await page.mouse.down(); await page.waitForTimeout(600);
+await page.keyboard.press('Escape'); await page.waitForTimeout(250);
+const f2 = await frame(); await page.waitForTimeout(400);
+check('... menu: Esc closes it and stops a held step', !(await page.locator('.menu.pop').count()) && (await frame()) === f2);
+await page.mouse.up();
+// Skips
+for (const [sel, by] of [['#w-fwd5', 5], ['#w-back10', -10], ['#w-fwd10', 10], ['#w-back5', -5]]) {
+  await page.evaluate(() => { document.querySelector('#video').currentTime = 10; }); await page.waitForTimeout(250);
+  await page.click(sel); await page.waitForTimeout(250);
+  const t = await page.evaluate(() => document.querySelector('#video').currentTime);
+  check(`${sel} skips ${by} s`, Math.abs(t - 10 - by) < 0.05, t.toFixed(2));
+}
+await page.evaluate(() => { document.querySelector('#video').currentTime = 5; }); await page.waitForTimeout(250);
 
 // Speed: pick 0.25 from the menu, then ] twice, then R; also a custom value
 await page.click('#w-speed-val'); await page.waitForTimeout(150);
