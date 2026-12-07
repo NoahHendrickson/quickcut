@@ -2725,6 +2725,7 @@ function openMenu(anchor, items) {
   const r = anchor.getBoundingClientRect();
   const over = (anchor.closest('#watchbar') || anchor).getBoundingClientRect().top;
   const below = r.bottom + 6 + el.offsetHeight <= innerHeight - 8;
+  el.classList.toggle('over-bar', !below && !!anchor.closest('#watchbar'));
   el.style.top = `${below ? r.bottom + 6 : Math.max(8, over - 6 - el.offsetHeight)}px`;
   el.style.left = `${clamp(r.left, 8, innerWidth - el.offsetWidth - 8)}px`;
   popMenu = { el, anchor };
