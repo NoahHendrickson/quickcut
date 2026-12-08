@@ -128,7 +128,6 @@ kbd {
 .btn.danger, .btn.primary.replace, .btn.primary.confirm { background: var(--red); border-color: var(--accent-border); }
 :is(.btn.danger, .btn.primary.replace, .btn.primary.confirm):hover:not(:disabled) { background: #f55f3d; }
 :is(.btn.danger, .btn.primary.replace, .btn.primary.confirm):active:not(:disabled) { background: #f77d61; }
-.btn.update { color: var(--ok); }
 /* Bare icon button: no face until hovered */
 .icon-btn {
   width: 32px;
@@ -224,6 +223,15 @@ body.aiming #vframe { cursor: crosshair; }
 .empty-icon svg { width: 26px; height: 26px; }
 .empty-title { font-size: 16px; line-height: 24px; font-weight: 500; }
 .empty-sub { color: var(--text-3); margin-bottom: 14px; }
+/* New version (the card in the owner's Figma kit, on "Home with videos") */
+#update-card { position: absolute; top: 16px; right: 12px; width: 236px; padding: 9px; display: flex; flex-direction: column; gap: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--halo); font-size: 14px; }
+#update-card.pop { position: fixed; right: auto; z-index: 19; box-shadow: var(--shadow); } /* opened from the Watch bar, like its menus */
+.upd-title { display: flex; align-items: center; gap: 8px; }
+.upd-icon { position: relative; display: grid; flex-shrink: 0; }
+.upd-icon::after { content: ""; position: absolute; top: -3px; right: -3px; width: 6px; height: 6px; border-radius: 50%; background: #36de90; }
+[data-state="failed"] .upd-icon::after { background: var(--warn); }
+.upd-info { display: flex; justify-content: space-between; gap: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+#upd-text { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 #overlay { background: rgba(0, 0, 0, 0.5); }
 .overlay-card { background: var(--surface); border: 1px solid var(--hairline); border-radius: 14px; padding: 16px; width: 340px; box-shadow: var(--shadow); line-height: 18px; }
 #overlay-text { margin-bottom: 12px; color: var(--text-2); }
@@ -584,7 +592,11 @@ select option { background: var(--float); }
 .pb-group.pb-tools { gap: 0; }
 .pb-tools .pb-icon, .pb-tools .pb-square, #e-help { color: var(--text-2); }
 #watchbar .pb-tools .pb-icon svg { width: 20px; height: 20px; }
-.pb-tools .btn.update { margin-right: 4px; }
+/* Update: the icon with its dot, and how far along the download is */
+#btn-update[data-state="updating"] { width: auto; padding: 0 8px; display: flex; align-items: center; gap: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
+#btn-update:not([data-state="updating"]) #btn-update-amount { display: none; }
+#btn-update-amount { min-width: 38px; text-align: left; } /* 100%: the seek bar keeps its length as the number grows */
+#btn-update.menu-open { background: rgba(255, 255, 255, 0.12); }
 .pb-seek { flex: 1; min-width: 120px; display: flex; align-items: center; gap: 14px; }
 
 /* Volume: one button. Click the speaker to mute; on hover the button grows to hold the slider. */
