@@ -1643,8 +1643,6 @@ function renderWatchTime(t) {
   const d = duration() || 1;
   $('#w-progress').style.setProperty('--p', clamp(t / d, 0, 1));
   $('#w-head').style.left = playheadLeft(t, d);
-  const half = d / (scrub.clientWidth || 1) / 2; // half a pixel: the same edge playheadLeft uses
-  $('#w-head').classList.toggle('on-fill', !!S.quick && t >= S.inT - half && t <= S.outT + half);
   const n = frameAt(t);
   const time = $('#w-time');
   if (S.quick && S.mode === 'watch') return; // while trimming the labels show the trim's start and end
