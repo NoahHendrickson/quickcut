@@ -94,7 +94,7 @@ await title('Restarting…');
 await page.waitForTimeout(200);
 await shot('home-restarting');
 const n = installs;
-fail('error sending request for url (https://github.com/NoahHendrickson/quickcut/releases/download/v1.6.0/QuickCut_1.6.0_x64-setup.exe): operation timed out, and then some more text that is cut');
+fail('error sending request for url (https://github.com/NoahHendrickson/quickcut/releases/download/v1.6.0/Clipster_1.6.0_x64-setup.exe): operation timed out, and then some more text that is cut');
 await title('Update failed');
 const f = [await box('#update-card'), await page.$eval('#update-card', (e) => e.scrollWidth <= e.clientWidth)];
 check('failed: a long reason wraps inside the card', f[0].width === 236 && f[1] && f[0].height < 200, `${f[0].height}px high`);

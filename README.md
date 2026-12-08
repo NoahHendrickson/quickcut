@@ -1,10 +1,10 @@
-# QuickCut
+# Clipster
 
 A small, fast Windows video editor for clips: trim, split, speed (slow-mo or speed-up), zoom, sound effects and volume. Trims and splits keep your original quality bit for bit.
 
-**[Download for Windows](https://github.com/NoahHendrickson/quickcut/releases/latest/download/QuickCut-Setup.exe)** (Windows 10/11, 64-bit)
+**[Download for Windows](https://github.com/NoahHendrickson/quickcut/releases/latest/download/Clipster-Setup.exe)** (Windows 10/11, 64-bit)
 
-![QuickCut](screenshots/71-loop.png)
+![Clipster](screenshots/71-loop.png)
 
 ## Two modes
 
@@ -16,11 +16,11 @@ The file name and its details are in the window's title bar, and one bar of cont
 
 ## Install
 
-1. Run `QuickCut-Setup.exe`. It installs for your user only (no admin prompt).
+1. Run `Clipster-Setup.exe`. It installs for your user only (no admin prompt).
 2. Windows SmartScreen may say "Windows protected your PC" because the app isn't code-signed with a paid certificate: click **More info → Run anyway**.
-3. On first launch QuickCut downloads its video engine (ffmpeg, 78 MB, checksum-verified) once.
+3. On first launch Clipster downloads its video engine (ffmpeg, 78 MB, checksum-verified) once.
 
-QuickCut checks for updates when it starts. When there's a new version, a **New version available** card appears in the top right of the home screen: **Update** downloads, installs and restarts. With a video open, the update icon with a green dot in the player bar opens the same card, so it never covers the video on its own. Updates are signed; the app refuses any update not signed with the project's key.
+Clipster checks for updates when it starts. When there's a new version, a **New version available** card appears in the top right of the home screen: **Update** downloads, installs and restarts. With a video open, the update icon with a green dot in the player bar opens the same card, so it never covers the video on its own. Updates are signed; the app refuses any update not signed with the project's key.
 
 ## Quality
 
@@ -56,6 +56,10 @@ cargo install --locked cargo-xwin
 rustup target add x86_64-pc-windows-msvc
 ```
 
+### The old name
+
+Clipster was called QuickCut up to 1.5.3. These keep the old name on purpose, so installed copies keep their settings and keep updating: the app's identifier (`com.quickcut.app`), `quickcut.exe`, the preview cache folder, the `.quickcut-tmp` marker on unfinished exports, the signing key and this repo. `src-tauri/windows/hooks.nsh` turns an installed QuickCut into Clipster when it updates; `.github/workflows/installer-upgrade.yml` tests that on Windows.
+
 ### Releasing an update
 
 ```sh
@@ -68,4 +72,4 @@ The update signing key lives at `~/.tauri/quickcut.key` and must never be commit
 
 ## Licenses
 
-QuickCut downloads a GPL build of [FFmpeg](https://ffmpeg.org) ([BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), source: [FFmpeg release/8.1](https://github.com/FFmpeg/FFmpeg/tree/release/8.1)). Cinnabar Interface and Cinnabar Interface Mono fonts (modified versions of Geist and Inter): SIL Open Font License (`src/fonts/LICENSE.txt`). Icons: [Hugeicons](https://hugeicons.com) free set (MIT).
+Clipster downloads a GPL build of [FFmpeg](https://ffmpeg.org) ([BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), source: [FFmpeg release/8.1](https://github.com/FFmpeg/FFmpeg/tree/release/8.1)). Cinnabar Interface and Cinnabar Interface Mono fonts (modified versions of Geist and Inter): SIL Open Font License (`src/fonts/LICENSE.txt`). Icons: [Hugeicons](https://hugeicons.com) free set (MIT).

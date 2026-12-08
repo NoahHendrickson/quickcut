@@ -1,4 +1,4 @@
-// Runs the real QuickCut frontend in Chrome with a mock Tauri bridge that
+// Runs the real Clipster frontend in Chrome with a mock Tauri bridge that
 // executes the same commands the Rust backend does (real ffprobe/ffmpeg).
 import fs from 'node:fs';
 import { startApp } from './harness.mjs';

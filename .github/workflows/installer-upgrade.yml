@@ -1,0 +1,36 @@
+# Clipster was called QuickCut up to 1.5.3: check on real Windows that updating turns an
+# installed QuickCut into Clipster (src-tauri/windows/hooks.nsh).
+name: Installer upgrade
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - src-tauri/tauri.conf.json
+      - src-tauri/windows/**
+      - test/windows/**
+      - .github/workflows/installer-upgrade.yml
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Build the installer (unsigned)
+        shell: bash
+        run: |
+          echo '{"bundle":{"createUpdaterArtifacts":false}}' > unsigned.json
+          npx tauri build --config unsigned.json
+      - name: Upgrade from QuickCut 1.5.3
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.5.3 --pattern 'QuickCut_1.5.3_x64-setup.exe'
+          $new = (Get-Item src-tauri/target/release/bundle/nsis/Clipster_*-setup.exe).FullName
+          ./test/windows/installer-upgrade.ps1 (Get-Item QuickCut_1.5.3_x64-setup.exe).FullName $new

@@ -1,4 +1,4 @@
-// Shared by the test/ui-*.mjs scripts: runs the real QuickCut frontend in Chrome with a mock
+// Shared by the test/ui-*.mjs scripts: runs the real Clipster frontend in Chrome with a mock
 // Tauri bridge that executes the same commands the Rust backend does (real ffprobe/ffmpeg).
 // Needs the media from test/make-media.sh in /tmp/qc-test (npm run test:ui makes it).
 import http from 'node:http';
