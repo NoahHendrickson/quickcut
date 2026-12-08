@@ -630,7 +630,8 @@ function applyPreviewVolume() {
   video.volume = clamp(settings.previewVolume * clip, 0, 1);
   video.muted = !!settings.muted;
   const quiet = settings.muted || settings.previewVolume < 0.001;
-  $('#w-mute use').setAttribute('href', quiet ? '#i-mute' : '#i-volume');
+  // One wave up to 33%, two up to 66%, then three
+  $('#w-mute use').setAttribute('href', quiet ? '#i-mute' : `#i-volume-${Math.ceil(settings.previewVolume * 3)}`);
   $('#w-mute').title = quiet ? 'Unmute (M)' : 'Mute (M) · ↑ ↓ change the volume';
   const slider = $('#w-volume');
   if (document.activeElement !== slider) slider.value = settings.muted ? 0 : settings.previewVolume;

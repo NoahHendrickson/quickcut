@@ -591,6 +591,7 @@ select option { background: var(--float); }
 .pb-vol { display: flex; align-items: center; box-sizing: border-box; height: var(--btn, 32px); }
 .pb-vol:has(#w-mute:active) { background: var(--face-pressed); }
 #w-mute { margin: -1px; border-color: transparent; background: none; box-shadow: none; }
+#w-mute svg { overflow: visible; margin-left: -2px; } /* the third wave reaches past the icon: 1px left keeps it centred */
 .pb-vol .range-track { --knob: 9px; height: 24px; border-radius: 4px; background: rgba(255, 255, 255, 0.16); width: 0; overflow: hidden; opacity: 0; transition: width 0.15s, opacity 0.15s, margin 0.15s; }
 .pb-vol:is(:hover, :focus-within) .range-track { width: 80px; overflow: visible; opacity: 1; margin: 0 5px 0 1px; }
 
