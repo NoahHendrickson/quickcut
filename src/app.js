@@ -157,7 +157,7 @@ async function openVideo(path, { afterReplace = false } = {}) {
   $('#empty-state').hidden = true;
   $('#time-total').textContent = fmt(info.duration);
   // The file name + details live in the window's own title bar (no header taking space from the video).
-  T.window.getCurrentWindow().setTitle(`${basename(path)} · ${describe(info)} — QuickCut`).catch(() => {});
+  T.window.getCurrentWindow().setTitle(`${basename(path)} · ${describe(info)} — Clipster`).catch(() => {});
   $('#btn-open').title = `${path}\nOpen another video (Ctrl+O)`;
 
   video.pause();
@@ -202,7 +202,7 @@ async function fallbackToProxy() {
     if (!exists) {
       S.busy = 'proxy';
       cancelRequested = false;
-      overlay("This video's format can't be previewed directly, so QuickCut is making a preview copy. Your export still uses the original at full quality.", 0);
+      overlay("This video's format can't be previewed directly, so Clipster is making a preview copy. Your export still uses the original at full quality.", 0);
       try {
         // Written under a temporary name: only a finished copy is ever reused.
         proxyJob = invoke('run_ffmpeg', { args: buildProxyArgs(S.path, part), duration: duration(), output: part });
@@ -2442,11 +2442,11 @@ async function ensureEngine() {
   const stages = { download: 'Downloading', verify: 'Checking', unpack: 'Unpacking' };
   const unlisten = await T.event.listen('engine-progress', (e) => {
     const { ratio, stage } = e.payload;
-    overlay(`Setting up QuickCut. This one-time download (78 MB) is the video engine that keeps your edits lossless. ${stages[stage] || ''}${stage === 'download' ? ` ${Math.round(ratio * 100)}%` : '…'}`, ratio);
+    overlay(`Setting up Clipster. This one-time download (78 MB) is the video engine that keeps your edits lossless. ${stages[stage] || ''}${stage === 'download' ? ` ${Math.round(ratio * 100)}%` : '…'}`, ratio);
   });
   $('#empty-state').hidden = true;
   for (;;) {
-    overlay('Setting up QuickCut. This one-time download (78 MB) is the video engine that keeps your edits lossless.', 0);
+    overlay('Setting up Clipster. This one-time download (78 MB) is the video engine that keeps your edits lossless.', 0);
     $('#overlay-retry').hidden = true;
     try {
       await invoke('install_engine');
@@ -2564,7 +2564,7 @@ S.encodersReady = engineReady.then(() => invoke('detect_encoders', { candidates:
   })
   .catch((e) => {
     $('#set-encoders-found').textContent = `ffmpeg not found: ${e}`;
-    toast("ffmpeg wasn't found. Keep the ffmpeg folder next to QuickCut.exe", 8000);
+    toast("ffmpeg wasn't found. Keep the ffmpeg folder in the app's folder", 8000);
   });
 
 // ---------------------------------------------------------------------------

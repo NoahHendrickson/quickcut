@@ -1,4 +1,4 @@
-// Runs the real QuickCut frontend in Chrome with a mock Tauri bridge that
+// Runs the real Clipster frontend in Chrome with a mock Tauri bridge that
 // executes the same commands the Rust backend does (real ffprobe/ffmpeg).
 // Button heights in the Watch bar and the editor's top row, and the bundled typeface.
 import { startApp, check } from './harness.mjs';

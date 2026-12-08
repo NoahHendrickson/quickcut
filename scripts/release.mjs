@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Build, sign and publish a QuickCut release that installed apps update to.
+// Build, sign and publish a Clipster release that installed apps update to.
 //
 //   node scripts/release.mjs 1.1.0 "What changed"
 //
@@ -59,7 +59,7 @@ run('npx', ['tauri', 'build', '--runner', 'cargo-xwin', '--target', 'x86_64-pc-w
   },
 });
 const bundleDir = path.join(root, 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis');
-const setupName = `QuickCut_${version}_x64-setup.exe`;
+const setupName = `Clipster_${version}_x64-setup.exe`;
 const setup = path.join(bundleDir, setupName);
 const sig = fs.readFileSync(`${setup}.sig`, 'utf8').trim();
 
@@ -68,6 +68,8 @@ const sig = fs.readFileSync(`${setup}.sig`, 'utf8').trim();
 const relDir = path.join(root, 'dist/release', version);
 fs.mkdirSync(relDir, { recursive: true });
 fs.copyFileSync(setup, path.join(relDir, setupName));
+fs.copyFileSync(setup, path.join(relDir, 'Clipster-Setup.exe'));
+// The app used to be called QuickCut: keep download links to the old name working.
 fs.copyFileSync(setup, path.join(relDir, 'QuickCut-Setup.exe'));
 fs.writeFileSync(path.join(relDir, 'latest.json'), `${JSON.stringify({
   version,
@@ -88,8 +90,9 @@ if (out('git', ['status', '--porcelain'])) {
 }
 run('git', ['tag', `v${version}`]);
 run('git', ['push', 'origin', 'HEAD', `v${version}`]);
-run('gh', ['release', 'create', `v${version}`, '--repo', REPO, '--title', `QuickCut ${version}`,
-  '--notes', notes || `QuickCut ${version}`, '--latest',
-  path.join(relDir, setupName), path.join(relDir, 'QuickCut-Setup.exe'), path.join(relDir, 'latest.json')]);
+run('gh', ['release', 'create', `v${version}`, '--repo', REPO, '--title', `Clipster ${version}`,
+  '--notes', notes || `Clipster ${version}`, '--latest',
+  path.join(relDir, setupName), path.join(relDir, 'Clipster-Setup.exe'), path.join(relDir, 'QuickCut-Setup.exe'),
+  path.join(relDir, 'latest.json')]);
 console.log(`\nPublished v${version}. Installed copies will offer the update on their next launch.`);
-console.log(`Download link: https://github.com/${REPO}/releases/latest/download/QuickCut-Setup.exe`);
+console.log(`Download link: https://github.com/${REPO}/releases/latest/download/Clipster-Setup.exe`);

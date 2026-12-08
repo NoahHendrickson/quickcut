@@ -206,7 +206,7 @@ fn tool(name: &str) -> Command {
 fn run_capture(mut c: Command) -> CmdResult<String> {
     let out = c
         .output()
-        .map_err(|e| format!("Couldn't start ffmpeg/ffprobe ({e}). Make sure ffmpeg.exe and ffprobe.exe are next to QuickCut.exe."))?;
+        .map_err(|e| format!("Couldn't start ffmpeg/ffprobe ({e}). Make sure ffmpeg.exe and ffprobe.exe are in the app's folder."))?;
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
     }
@@ -221,7 +221,7 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + '
 // Commands
 // ---------------------------------------------------------------------------
 
-/// A video passed on the command line ("Open with QuickCut", drag onto the exe).
+/// A video passed on the command line ("Open with Clipster", drag onto the exe).
 #[tauri::command]
 fn startup_file() -> Option<String> {
     std::env::args().skip(1).find(|a| Path::new(a).is_file())
@@ -338,7 +338,7 @@ async fn run_ffmpeg(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("Couldn't start ffmpeg ({e}). Make sure ffmpeg.exe is next to QuickCut.exe."))?;
+        .map_err(|e| format!("Couldn't start ffmpeg ({e}). Make sure ffmpeg.exe is in the app's folder."))?;
 
     let stdout = child.stdout.take().unwrap();
     let mut stderr = child.stderr.take().unwrap();
@@ -601,7 +601,7 @@ fn video_file(p: &Path) -> Option<VideoFile> {
     })
 }
 
-/// Videos in `dir`, newest first (at most `limit`). Skips QuickCut's own
+/// Videos in `dir`, newest first (at most `limit`). Skips Clipster's own
 /// half-written temp files.
 #[tauri::command]
 fn folder_videos(dir: String, limit: usize) -> Vec<VideoFile> {
@@ -1044,7 +1044,7 @@ fn main() {
             install_update,
         ])
         .build(tauri::generate_context!())
-        .expect("error while running QuickCut")
+        .expect("error while running Clipster")
         .run(|app, event| {
             // Quitting mid-export: stop ffmpeg (on Windows it would carry on in the
             // background without us) and don't leave its half-written file behind.

@@ -1,4 +1,4 @@
-// Runs the real QuickCut frontend in Chrome with a mock Tauri bridge that
+// Runs the real Clipster frontend in Chrome with a mock Tauri bridge that
 // executes the same commands the Rust backend does (real ffprobe/ffmpeg).
 // The speaker on the volume button shows the level: no waves when muted, then one, two or three.
 import { startApp, check } from './harness.mjs';
