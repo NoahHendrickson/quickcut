@@ -50,4 +50,7 @@ Var QuickCutDir
     DeleteRegKey SHCTX "${QUICKCUT_UNINSTKEY}"
     DeleteRegKey SHCTX "${MANUKEY}\QuickCut"
   ${EndIf}
+  ; So a taskbar pin gets the new icon. The app does it (src/icons.rs), because the same calls
+  ; from this 32-bit installer left the old icon.
+  Exec '"$INSTDIR\${MAINBINARYNAME}.exe" --refresh-icons'
 !macroend
