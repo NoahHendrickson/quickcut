@@ -59,7 +59,8 @@
 
   --shadow: var(--halo), 0 12px 32px rgba(0, 0, 0, 0.4);
   --sans: "Cinnabar Interface", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  /* The mono is ASCII only: · – … × come from Cinnabar Interface */
+  /* Only for error logs: its 0 has a slash, so times are --sans with tabular-nums.
+     The mono is ASCII only: · – … × come from Cinnabar Interface */
   --mono: "Cinnabar Interface Mono", "Cinnabar Interface", ui-monospace, "Cascadia Mono", Consolas, monospace;
   color-scheme: dark;
 }
@@ -211,7 +212,7 @@ body.aiming #vframe { cursor: crosshair; }
 /* Bottom strip over the thumbnail: black fading up into the picture, with the name, date · size and length */
 .vinfo { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-end; gap: 10px; padding: 26px 9px 7px; background: linear-gradient(to top, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0.6) 55%, transparent); pointer-events: none; }
 .vtext { flex: 1; min-width: 0; }
-.vdur { flex-shrink: 0; color: #fff; font: 500 11px/16px var(--mono); font-variant-numeric: tabular-nums; }
+.vdur { flex-shrink: 0; color: #fff; font: 500 11px/16px var(--sans); font-variant-numeric: tabular-nums; }
 .vdur:empty { display: none; }
 .vname { color: #fff; font-weight: 500; font-size: 13px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vmeta { color: rgba(255, 255, 255, 0.65); font-size: 11px; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -254,7 +255,8 @@ body.empty #vframe { display: none; }
 /* Time labels: 17px is the size whose digits centre exactly on the seek bar's line at 100%, 150%
    and 200% scaling, and within half a pixel at 125% (measured on rendered pixels); 15px and 16px
    sit up to 0.8px off. */
-.pb-time { border: none; background: none; padding: 0; color: #fff; font: 400 17px/18px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; }
+.pb-time { border: none; background: none; padding: 0; color: #fff; font: 400 17px/18px var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; display: inline-grid; }
+.pb-time::after { content: attr(data-room); height: 0; overflow: hidden; visibility: hidden; } /* always as wide as its longest text */
 button.pb-time { cursor: pointer; border-radius: 4px; }
 button.pb-time:hover { color: var(--accent-text); }
 
@@ -284,7 +286,7 @@ button.pb-time:hover { color: var(--accent-text); }
 .tl-label { width: 70px; flex: none; color: var(--text-2); font: 500 12px var(--sans); white-space: nowrap; }
 .tl-row.focus .tl-label { color: #fff; }
 .tl-hint { color: var(--text-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.tl-clock { height: 28px; justify-content: flex-start; gap: 6px; font: 400 12px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; color: #fff; }
+.tl-clock { height: 28px; justify-content: flex-start; gap: 6px; font: 400 12px var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; color: #fff; }
 .tl-clock #time-total { color: var(--text-2); }
 
 /* Pills: [label | value] fields and value pickers */
@@ -292,7 +294,7 @@ button.pb-time:hover { color: var(--accent-text); }
 .pill:focus-within:not(button) { border-color: var(--focus-border); box-shadow: 0 0 0 3px rgba(111, 177, 255, 0.18); }
 .pill:has(input.invalid) { border-color: var(--warn) !important; }
 .pill .k { padding: 0 7px; height: 100%; display: flex; align-items: center; color: var(--text-2); border-right: 1px solid var(--hairline); max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
-.pill input { width: calc(var(--tch, 7) * 1ch + 14px); height: 100%; padding: 0 7px; border: none; background: none; color: #fff; font: 400 12px var(--mono); font-variant-numeric: tabular-nums; outline: none; user-select: text; -webkit-user-select: text; }
+.pill input { width: calc(var(--tch, 7) * 0.6em + 14px); height: 100%; padding: 0 7px; border: none; background: none; color: #fff; font: 400 12px var(--sans); font-variant-numeric: tabular-nums; outline: none; user-select: text; -webkit-user-select: text; }
 #zoom-x, #zoom-y { width: calc(4ch + 14px); }
 /* A range: [start – end] in one pill */
 .pill.range input:first-child { text-align: right; }
@@ -339,7 +341,7 @@ button.pill.menu-open { position: relative; z-index: 31; }
   background: var(--row);
 }
 #tl-ticks { position: relative; height: 100%; overflow: hidden; }
-#tl-ticks .tick { position: absolute; top: 0; height: 100%; display: flex; align-items: center; transform: translateX(-50%); font: 400 11px var(--mono); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#tl-ticks .tick { position: absolute; top: 0; height: 100%; display: flex; align-items: center; transform: translateX(-50%); font: 400 11px var(--sans); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #tl-ticks .tdot { position: absolute; top: 50%; width: 2px; height: 8px; margin: -4px 0 0 -1px; border-radius: 1000px; background: var(--line); }
 
 .lane { position: relative; flex: 1; min-width: 0; margin: 6px 8px; }
@@ -783,7 +785,7 @@ table.keys td:first-child { width: 44%; white-space: nowrap; color: var(--text);
 /* ---------- Split dialog ---------- */
 #split { width: 460px; }
 .split-form { gap: 14px !important; }
-.split-src { color: var(--text-2); font: 400 12px var(--mono); margin-top: -6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.split-src { color: var(--text-2); font: 400 12px var(--sans); margin-top: -6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .split-form .seg { align-self: flex-start; }
 .split-field { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 32px; }
 .split-field[hidden] { display: none; }
@@ -793,13 +795,13 @@ table.keys td:first-child { width: 44%; white-space: nowrap; color: var(--text);
 .split-list { list-style: none; margin: 0; padding: 4px 0; max-height: 228px; overflow-y: auto; border-radius: 8px; background: rgba(0, 0, 0, 0.2); transition: opacity 0.15s; }
 .split-list:empty { display: none; }
 .split-list.pending { opacity: 0.5; }
-.split-list li { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; height: 28px; padding: 0 12px; font: 400 12px var(--mono); font-variant-numeric: tabular-nums; color: var(--text-2); }
+.split-list li { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; height: 28px; padding: 0 12px; font: 400 12px var(--sans); font-variant-numeric: tabular-nums; color: var(--text-2); }
 .split-list li .i { color: var(--text-3); }
 .split-list li b { color: #fff; font-weight: 400; }
 .split-list li.more { display: block; color: var(--text-3); }
 .split-note { margin: 0; color: var(--text-3) !important; font-size: 12px; line-height: 16px !important; }
 .split-progress { display: flex; align-items: center; gap: 10px; }
-.split-progress #split-status { color: var(--text-2); font: 400 11px var(--mono); white-space: nowrap; }
+.split-progress #split-status { color: var(--text-2); font: 400 11px var(--sans); white-space: nowrap; }
 #split-done { align-items: center; }
 .split-saved { margin-right: auto; color: var(--ok); font-weight: 500; }
 
@@ -814,8 +816,8 @@ table.keys td:first-child { width: 44%; white-space: nowrap; color: var(--text);
 /* Shown while watching a preview copy instead of the original */
 .proxy-chip { height: 24px; padding: 0 8px; margin-right: 4px; display: inline-flex; align-items: center; border-radius: 6px; background: rgba(245, 177, 61, 0.16); color: var(--yellow); font-size: 12px; white-space: nowrap; cursor: help; }
 
-#w-time { text-align: right; }
-#w-total { text-align: left; }
+#w-time { justify-items: end; }
+#w-total { justify-items: start; }
 #w-save-split > #w-save-opts { min-width: 0; }
 #w-save-split.single > #w-trim-save { border-radius: var(--radius); }
 /* Tooltips: a rounded pill with a sturdy tail that flares into it (concave curves) */
@@ -830,7 +832,7 @@ table.keys td:first-child { width: 44%; white-space: nowrap; color: var(--text);
   border-radius: 13px;
   background: #0b0b0b;
   color: #fff;
-  font: 500 12px/16px var(--mono);
+  font: 500 12px/16px var(--sans);
   font-variant-numeric: tabular-nums;
   text-align: center;
   white-space: nowrap;
@@ -839,7 +841,7 @@ table.keys td:first-child { width: 44%; white-space: nowrap; color: var(--text);
   z-index: 9;
 }
 .tip::after { content: ""; position: absolute; left: calc(50% + var(--tail)); top: calc(100% - 1px); width: 32px; height: 8px; margin-left: -16px; /* a short, sturdy tail: wide base, round tip */ background: inherit; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 8'%3E%3Cpath d='M0 0C7.6 0 10.1 1.1 11.7 3.4C12.9 5.3 13.8 7.2 16 7.2C18.2 7.2 19.1 5.3 20.3 3.4C21.9 1.1 24.4 0 32 0Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 8'%3E%3Cpath d='M0 0C7.6 0 10.1 1.1 11.7 3.4C12.9 5.3 13.8 7.2 16 7.2C18.2 7.2 19.1 5.3 20.3 3.4C21.9 1.1 24.4 0 32 0Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
-.tip small { display: block; font: 400 10px/14px var(--mono); color: rgba(255, 255, 255, 0.62); }
+.tip small { display: block; font: 400 10px/14px var(--sans); color: rgba(255, 255, 255, 0.62); }
 #w-bubble.tip.loop { background: var(--yellow); color: #1e1e1e; }
 /* Where the tail's tip lands */
 #w-hover.tip { bottom: 33px; }                                /* over the round knob */
