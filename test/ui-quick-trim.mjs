@@ -2,7 +2,7 @@
 // executes the same commands the Rust backend does (real ffprobe/ffmpeg).
 import fs from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { startApp } from './harness.mjs';
+import { startApp, check } from './harness.mjs';
 
 const { page, browser, server, errors, SHOTS } = await startApp();
 const st = () => page.evaluate(() => {
@@ -55,6 +55,16 @@ await dragTo('#w-h-out', 0.35);
 await log('dragged end');
 await page.mouse.move(5, 5);
 await page.screenshot({ path: `${SHOTS}/64-quick-trim.png` });
+// The playhead's stem is dark over the white selection, and white beside it
+{
+  const at = await page.evaluate(() => document.querySelector('#video').currentTime);
+  for (const [name, t, dark] of [['inside', 6, true], ['before', 2, false], ['after', 15, false]]) {
+    await page.evaluate((t) => { document.querySelector('#video').currentTime = t; }, t); await page.waitForTimeout(250);
+    check(`playhead ${name} the trim: ${dark ? 'dark' : 'white'} stem`, (await page.evaluate(() => getComputedStyle(document.querySelector('#w-head')).backgroundImage.includes('1e1e1e'))) === dark);
+    await page.locator('#watchbar').screenshot({ path: `${SHOTS}/64-playhead-${name}.png` });
+  }
+  await page.evaluate((t) => { document.querySelector('#video').currentTime = t; }, at); await page.waitForTimeout(250);
+}
 await page.keyboard.press('Space');
 await page.waitForTimeout(400);
 await log('playing selection');
