@@ -621,7 +621,7 @@ function tick() {
 }
 requestAnimationFrame(tick);
 
-/** Sliders (.range-track): the gradient fills up to the knob. */
+/** Sliders (.range-track): the fill runs up to the knob. */
 const fillSlider = (el) => el.parentElement.style.setProperty('--p', (el.value - el.min) / (el.max - el.min));
 
 /** Player volume (and mute) apply in both modes; in Edit the clip's own volume scales it too. */
@@ -1643,6 +1643,8 @@ function renderWatchTime(t) {
   const d = duration() || 1;
   $('#w-progress').style.setProperty('--p', clamp(t / d, 0, 1));
   $('#w-head').style.left = playheadLeft(t, d);
+  const half = d / (scrub.clientWidth || 1) / 2; // half a pixel: the same edge playheadLeft uses
+  $('#w-head').classList.toggle('on-fill', !!S.quick && t >= S.inT - half && t <= S.outT + half);
   const n = frameAt(t);
   const time = $('#w-time');
   if (S.quick && S.mode === 'watch') return; // while trimming the labels show the trim's start and end

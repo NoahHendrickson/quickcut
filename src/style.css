@@ -1,5 +1,5 @@
 /* Look: the same as Dither Studio. Solid charcoal surfaces, raised controls with a hairline border and
-   a 1px dark halo, and filled sliders with a slim white knob. The colours are QuickCut's own: blue, not violet. */
+   a 1px dark halo, and white-filled sliders with a slim dark knob. The colours are QuickCut's own: blue, not violet. */
 @font-face {
   font-family: "Cinnabar Interface";
   src: url("fonts/CinnabarInterface-Variable.woff2") format("woff2");
@@ -44,7 +44,10 @@
   --accent-pressed: #6aaaff;
   --accent-text: #8fc0ff;             /* "changed" values */
   --accent-border: rgba(255, 255, 255, 0.32);
-  --gradient: linear-gradient(90deg, #1552fa, #1f93ff);
+
+  /* bars: seek, trim, volume, timeline zoom, progress */
+  --fill: #f2f2f2;
+  --on-fill: #1e1e1e;                 /* knobs and the playhead on the fill; the loop's ends too */
   --focus: #6fb1ff;
   --focus-border: rgba(111, 177, 255, 0.7);
 
@@ -146,13 +149,13 @@ kbd {
 .text-btn.small { font-size: 12px; align-self: flex-start; }
 
 /* ---------- Sliders ---------- */
-/* app.js keeps --p (0-1) on .range-track. The knob is a slim white pill riding inside the end of the
-   gradient fill: 3px of clear border around a 4px pill. The seek bar is drawn the same way. */
+/* app.js keeps --p (0-1) on .range-track. The knob is a slim dark pill riding inside the end of the
+   white fill: 3px of clear border around a 4px pill. The seek bar is drawn the same way. */
 .range-track { --knob: 10px; position: relative; display: grid; flex-shrink: 0; width: 110px; height: 16px; border-radius: 4px; background: var(--card); }
-.range-track::after { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(var(--knob) + (100% - var(--knob)) * var(--p, 0)); border-radius: 4px; background: var(--gradient); pointer-events: none; }
+.range-track::after { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(var(--knob) + (100% - var(--knob)) * var(--p, 0)); border-radius: 4px; background: var(--fill); pointer-events: none; }
 input[type="range"] { -webkit-appearance: none; appearance: none; position: relative; z-index: 1; width: 100%; min-width: 0; height: 100%; margin: 0; border-radius: 4px; background: none; cursor: pointer; }
 input[type="range"]::-webkit-slider-runnable-track { height: 100%; background: none; }
-input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: var(--knob); height: 100%; border: 3px solid transparent; border-radius: 5px; background: #fff padding-box; }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: var(--knob); height: 100%; border: 3px solid transparent; border-radius: 5px; background: var(--on-fill) padding-box; }
 
 /* ---------- Layout ---------- */
 #app {
@@ -226,7 +229,7 @@ body.aiming #vframe { cursor: crosshair; }
 #drop-target { margin: 8px; border: 2px dashed var(--accent); border-radius: 12px; background: rgba(42, 134, 255, 0.12); font-size: 16px; font-weight: 500; color: #fff; }
 
 .bar { height: 6px; background: var(--card); border-radius: 3px; overflow: hidden; }
-.bar > div { height: 100%; width: 0; background: var(--gradient); border-radius: 3px; transition: width 0.12s linear; }
+.bar > div { height: 100%; width: 0; background: var(--fill); border-radius: 3px; transition: width 0.12s linear; }
 
 /* Nothing to edit yet: show only the drop target */
 /* (display, not visibility: a hidden editor would still take up the bottom of the window) */
@@ -594,14 +597,13 @@ select option { background: var(--float); }
 #w-scrub { position: relative; flex: 1; min-width: 0; height: 24px; margin: 0 5px; cursor: pointer; touch-action: none; }
 #w-track, #w-loop, #w-sel { position: absolute; top: 4px; height: 16px; border-radius: 4px; }
 #w-track { left: -5px; right: -5px; background: rgba(255, 255, 255, 0.12); }
-#w-progress { position: absolute; inset: 0 auto 0 0; width: calc(10px + (100% - 10px) * var(--p, 0)); background: var(--gradient); border-radius: 4px; }
-#w-head { position: absolute; top: 7px; width: 4px; height: 10px; margin-left: -2px; border-radius: 2px; background: #fff; pointer-events: none; z-index: 7; transition: opacity 0.08s; }
+#w-progress { position: absolute; inset: 0 auto 0 0; width: calc(10px + (100% - 10px) * var(--p, 0)); background: var(--fill); border-radius: 4px; }
+#w-head { position: absolute; top: 7px; width: 4px; height: 10px; margin-left: -2px; border-radius: 2px; background: var(--on-fill); pointer-events: none; z-index: 7; transition: opacity 0.08s; }
 #w-loop, #w-sel { display: none; box-sizing: content-box; margin-left: -5px; padding-right: 10px; pointer-events: none; z-index: 1; }
 /* Loop ends and trim knobs: one at each end of the fill */
 .w-handle, .w-lhandle { position: absolute; top: 4px; width: 10px; height: 16px; margin-left: -5px; display: none; place-items: center; cursor: ew-resize; z-index: 5; }
 .w-handle::before, .w-lhandle::before { content: ""; position: absolute; inset: -8px -7px; } /* easier to grab */
-.w-handle i, .w-lhandle i { width: 4px; height: 10px; border-radius: 2px; background: #fff; pointer-events: none; }
-.w-lhandle i { background: #1e1e1e; } /* white is lost on the yellow */
+.w-handle i, .w-lhandle i { width: 4px; height: 10px; border-radius: 2px; background: var(--on-fill); pointer-events: none; }
 
 /* Loop: yellow between two draggable ends */
 #w-loop { background: var(--yellow); }
@@ -641,11 +643,13 @@ body.magnified.panning #vframe { cursor: grabbing; }
 body.quicktrim .w-normal { display: none; }
 body.quicktrim .w-quick { display: flex; width: 212px; justify-content: flex-end; } /* fixed: the trim bar never changes size */
 body.quicktrim :is(#w-progress, #w-loop, .w-lhandle) { display: none; }
-#w-sel { background: var(--gradient); }
+#w-sel { background: var(--fill); }
 body.quicktrim #w-sel { display: block; }
 body.quicktrim .w-handle { display: grid; }
 /* With knobs on the bar (trim or loop) the playhead is a dot on a stem that crosses the track. */
 body:is(.quicktrim, .looping) #w-head { top: -8px; width: 8px; height: 28px; margin-left: -4px; border-radius: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 28' fill='white'%3E%3Ccircle cx='4' cy='4' r='4'/%3E%3Cpath d='M3 4H5V27A1 1 0 0 1 3 27Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.7)); }
+/* Over the trim's white fill the stem is dark where it crosses the track. */
+body.quicktrim #w-head.on-fill { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 28' fill='white'%3E%3Ccircle cx='4' cy='4' r='4'/%3E%3Cpath d='M3 4H5V12H3Z'/%3E%3Cpath d='M3 12H5V28H3Z' fill='%231e1e1e'/%3E%3C/svg%3E"); }
 /* While a knob's tooltip is up, the playhead (at that same time) steps aside. */
 body.knobtip #w-head { opacity: 0; }
 .w-quick .group { display: flex; align-items: center; gap: 8px; }
