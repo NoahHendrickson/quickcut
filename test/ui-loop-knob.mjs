@@ -41,9 +41,8 @@ const pin = async (name, a, b, start, end) => {
   check(`${name}: dragging the knob under the pin moves the knob`, (await knobs()) !== before);
   await page.mouse.move(600, 300);
 };
-await page.evaluate(() => { document.querySelector('#video').currentTime = 4; }); await page.waitForTimeout(250);
-await page.mouse.move(600, 300); await page.click('#w-loop-btn'); await page.waitForTimeout(150);
-console.log('loop starts at the playhead (4s):', JSON.stringify(await geo()));
+await at(4); await page.keyboard.press('i'); await at(5.5); await page.keyboard.press('o'); await at(4); await page.mouse.move(600, 300);
+console.log('loop from 4s to 5.5s, playhead at its start:', JSON.stringify(await geo()));
 const sb = await page.locator('#w-scrub').boundingBox(); const lb = await page.locator('#w-lb').boundingBox();
 const dur = await page.evaluate(() => document.querySelector('#video').duration);
 await page.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2); await page.mouse.down();

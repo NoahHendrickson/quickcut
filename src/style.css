@@ -688,6 +688,7 @@ body.quicktrim .w-normal, body:not(.quicktrim) .w-quick { visibility: hidden; }
 .nudge { display: flex; gap: 4px; margin-right: 12px; }
 #w-nudge-out { margin-right: auto; }
 .nudge button { width: 40px; padding: 0; justify-content: center; font-variant-numeric: tabular-nums; }
+.nudge [aria-disabled="true"] { opacity: 0.45; cursor: default; }
 #w-quick-edit:has(#w-trim-save:disabled) .nudge { display: none; }
 #watchbar .narrow { display: none; }
 #w-sel { left: calc(100% * var(--s0)); width: calc(100% * (var(--s1) - var(--s0))); margin-left: -4.5px; padding-right: calc(4.5px + 4.5px * var(--rise)); background: var(--accent); } /* like the Trim button and the editor's trim */
@@ -695,8 +696,8 @@ body.via-trim #w-sel { opacity: var(--on); }
 /* With knobs on the bar (trim or loop) the playhead is a pin: a round head on a stem as wide as the
    knobs that ends level with them. It passes behind them, so at either end it rises out of the knob. Its head can be dragged. */
 body:is(.quicktrim, .looping) #w-head::before { content: ""; position: absolute; left: -7px; right: -7px; top: -6px; height: 14px; pointer-events: auto; }
-/* While a knob's tooltip is up, the playhead (at that same time) steps aside. */
-body.knobtip #w-head { opacity: 0; }
+/* While a knob's tooltip is up, the playhead (at that same time) steps aside, at once. */
+body.knobtip #w-head { opacity: 0; transition: none; }
 .w-quick .group { display: flex; align-items: center; gap: 8px; }
 
 /* The seek bar comes first: as the window narrows, lower-priority controls compact or step out

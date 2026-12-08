@@ -94,7 +94,7 @@ await page.keyboard.press('r');
 await page.keyboard.press('m'); await log('muted');
 await page.keyboard.press('m'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await log('volume -10%');
 
-// Loop button: turns yellow, a section starts at the playhead; drag its end to 6s
+// Loop button: turns yellow, a section ends at the playhead; drag its end to 6s
 await page.evaluate(() => { document.querySelector('#video').currentTime = 4; }); await page.waitForTimeout(250);
 await page.click('#w-loop-btn'); await page.waitForTimeout(100);
 await log('loop on at 4s');

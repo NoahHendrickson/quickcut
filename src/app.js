@@ -486,6 +486,7 @@ let shownTime = 0;
 function seek(t) {
   if (!S.path) return;
   cancelHold();
+  endNudgeTip(); // the playhead is on its way somewhere else
   t = clamp(t, 0, duration());
   shownTime = t;
   seekTarget = t;
@@ -560,6 +561,7 @@ function step(frames) {
 }
 const setPlayIcon = (name) => $$('.play-btn use').forEach((u) => u.setAttribute('href', `#i-${name}`));
 video.addEventListener('play', () => {
+  endNudgeTip();
   renderZoomBox();
   setPlayIcon('pause');
   // Coming out of a freeze: sound effects kept playing through it, like in the export.
@@ -1671,7 +1673,7 @@ function renderWatch() {
   const btn = $('#w-loop-btn');
   btn.classList.toggle('on', on);
   btn.title = on ? `Looping ${fmt(a)} – ${fmt(b)}. Drag its ends on the seek bar. Click to stop (X)`
-    : 'Loop a section: drag its ends on the seek bar (I / O set them to the playhead)';
+    : 'Loop what you just watched, then drag its ends on the seek bar (I / O set them to the playhead)';
   if (on) {
     const d = duration() || 1;
     scrub.style.setProperty('--la', a / d);
@@ -1751,6 +1753,10 @@ scrub.addEventListener('pointerdown', (e) => {
 let quickDragging = false;
 scrub.addEventListener('pointermove', (e) => {
   const hv = $('#w-hover');
+  if (nudgeTip) {
+    if (`${e.screenX},${e.screenY}` === lastPointer) return; // not a real move (see lastPointer)
+    endNudgeTip();
+  }
   if (!S.path || quickDragging || e.target.closest('.w-lhandle, .w-handle')) return (hv.hidden = true);
   const r = scrub.getBoundingClientRect();
   hv.hidden = false;
@@ -1813,19 +1819,30 @@ function openSpeedMenu() {
 $('#w-speed-btn').addEventListener('click', openSpeedMenu);
 $('#w-speed-val').addEventListener('click', openSpeedMenu);
 
-// Loop: a yellow section on the seek bar. Starts at the playhead; drag either end to adjust.
+// Loop: a yellow section on the seek bar. It's what you just watched, up to the playhead; drag either end to adjust.
 const minLoop = () => Math.max(2 / fps(), 0.1);
 const defaultLoopLen = () => Math.min(duration(), clamp(duration() * 0.1, 1, 10));
-function startLoop(at = currentT()) {
+function startLoop() {
   if (!S.path) return;
-  const d = duration();
   const len = defaultLoopLen();
-  let a = clamp(at, 0, d);
-  let b = a + len;
-  if (b > d) { b = d; a = Math.max(0, d - len); }
-  S.loop = { a, b };
+  const t = clamp(currentT(), 0, duration());
+  if (t < 0.5) { // nothing to replay yet: loop what comes next
+    const a = Math.min(t, duration() - len);
+    S.loop = { a, b: a + len };
+  } else {
+    const ended = video.ended;
+    S.loop = { a: Math.max(0, t - len), b: t };
+    seek(S.loop.a);
+    if (ended) video.play().catch(() => {}); // it only stopped because the clip was over
+  }
   renderWatch();
 }
+// A loop up to the very end of the clip: the video stops there by itself.
+video.addEventListener('ended', () => {
+  if (S.mode !== 'watch' || S.quick || S.loop.a == null) return;
+  seek(S.loop.a);
+  video.play().catch(() => {});
+});
 const clearLoop = () => { S.loop = { a: null, b: null }; renderWatch(); };
 const toggleLoop = () => (S.loop.a != null ? clearLoop() : startLoop());
 /** I / O: move the loop's start / end to the playhead (starting a loop if there isn't one). */
@@ -1980,6 +1997,7 @@ function endQuickTrim(keep) {
 function quickSet(which, t) {
   const d = duration();
   const minLen = Math.max(1 / fps(), 0.05);
+  endNudgeTip();
   // Past the other end: that end makes room, so I then O works anywhere in the clip.
   if (which === 'in' && t > S.outT - minLen) S.outT = d;
   if (which === 'out' && t < S.inT + minLen) S.inT = 0;
@@ -2002,13 +2020,38 @@ for (const { btn, which, by } of NUDGES) {
     const t = S.quick && !S.quick.saved && !S.busy ? nudged(which, by) : null;
     if (t == null) return;
     video.pause();
+    settleScrub();
     if (which === 'in') S.inT = t;
     else S.outT = t;
     seek(t);
     requestKeyframe();
+    startNudgeTip(which);
     renderWatch();
   });
+  // The one you're on from the keyboard is only dimmed at its limit (see renderQuickTrim).
+  btn.addEventListener('blur', () => { btn.disabled = btn.ariaDisabled === 'true'; });
 }
+// The knob they move shows its time, until a second after the last press or the playhead goes elsewhere.
+let nudgeTip = null; // { which, timer }
+function startNudgeTip(which) {
+  clearTimeout(nudgeTip?.timer);
+  $('#w-hover').hidden = true;
+  nudgeTip = { which, timer: setTimeout(endNudgeTip, 1000) };
+}
+function endNudgeTip() {
+  if (!nudgeTip) return;
+  clearTimeout(nudgeTip.timer);
+  nudgeTip = null;
+  knobTip();
+}
+/** The tooltip over a trim knob: the one a button just moved, else the one under the mouse. (Dragging shows its own.) */
+function knobTip() {
+  if (quickDragging) return;
+  if (nudgeTip) scrubBubble(nudgeTip.which === 'in' ? S.inT : S.outT, '', '', KNOB_DX[nudgeTip.which]);
+  else if (hoverHandle && S.quick) quickTip(hoverHandle);
+  else scrubBubble(null);
+}
+addEventListener('resize', () => nudgeTip && knobTip());
 function dragQuickHandle(e, which) {
   const handle = $(which === 'in' ? '#w-h-in' : '#w-h-out');
   handle.classList.add('active');
@@ -2061,6 +2104,7 @@ function settleScrub() {
 function renderQuickTrim() {
   const q = S.quick;
   showQuickTrim(!!q && S.mode === 'watch');
+  if (!q || q.saved || S.busy || S.mode !== 'watch') endNudgeTip();
   if (!q || !S.path) return;
   const d = duration() || 1;
   scrub.style.setProperty('--sa', S.inT / d);
@@ -2079,12 +2123,16 @@ function renderQuickTrim() {
   $('#w-save-opts').hidden = exactCopy;
   $('#w-save-split').classList.toggle('single', exactCopy);
   $('#w-save-opts').disabled = !!S.busy;
-  if (hoverHandle && !quickDragging) quickTip(hoverHandle); // e.g. the keyframe just arrived
+  if (nudgeTip || hoverHandle) knobTip(); // e.g. the keyframe just arrived
   $('#w-quick-edit').hidden = !!q.saved;
   $('#w-quick-done').hidden = !q.saved;
   if (q.saved) $('#w-saved-name').textContent = `Saved ${basename(q.saved)}`;
   if (!S.busy) $('#w-trim-save').innerHTML = '<span>Save<span class="wide"> trim</span></span>';
-  for (const { btn, which, by } of NUDGES) btn.disabled = nudged(which, by) == null;
+  for (const { btn, which, by } of NUDGES) {
+    const stuck = nudged(which, by) == null;
+    btn.ariaDisabled = String(stuck);
+    btn.disabled = stuck && btn !== document.activeElement; // disabling it would drop the focus, and the next Enter would save
+  }
   $('#w-trim-save').disabled = $('#w-trim-cancel').disabled = !!S.busy;
 }
 /** Quick trim = a plain lossless trim, without any Edit-mode effects. */
@@ -2131,8 +2179,8 @@ const quickTip = (which) => {
 };
 let hoverHandle = null;
 for (const [sel, which] of [['#w-h-in', 'in'], ['#w-h-out', 'out']]) {
-  $(sel).addEventListener('pointerenter', () => { hoverHandle = which; if (S.quick && !quickDragging) quickTip(which); });
-  $(sel).addEventListener('pointerleave', () => { hoverHandle = null; if (!quickDragging) scrubBubble(null); });
+  $(sel).addEventListener('pointerenter', () => { hoverHandle = which; knobTip(); });
+  $(sel).addEventListener('pointerleave', () => { hoverHandle = null; knobTip(); });
 }
 // Save ▾: lossless (instant, starts on a keyframe) or frame-exact (re-encodes)
 $('#w-save-opts').addEventListener('click', (e) => {
@@ -3065,6 +3113,7 @@ document.addEventListener('keydown', (e) => {
 
   const k = e.key;
   const handled = () => e.preventDefault();
+  if ((k === 'Enter' || k === ' ') && e.target.closest('.nudge')) return; // press it
   if (k === 'w' || k === 'W') return setMode('watch');
   if (k === 'e' || k === 'E') return setMode('edit');
   if (S.mode === 'watch') return watchKey(e, k, handled);
@@ -3105,8 +3154,8 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// Blur buttons after click so Space keeps meaning play/pause.
-document.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) b.blur(); });
+// Blur buttons after click so Space keeps meaning play/pause. (Not -1s / +1s pressed from the keyboard, to press again.)
+document.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && (e.detail || !b.closest('.nudge'))) b.blur(); });
 document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input')) e.preventDefault(); });
 
 // Drag & drop files onto the window
