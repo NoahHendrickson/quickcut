@@ -36,11 +36,14 @@ const fits = async (name, min) => {
     return { seek: Math.round(document.querySelector('#w-scrub').getBoundingClientRect().width), inside: seen.every((b) => b.right <= bar.right + 0.5 && b.left >= bar.left),
       apart: groups.every(([g], i) => !i || g.left >= groups[i - 1][0].right - 0.5), spill: Math.max(...groups.map(([, s]) => s)), quick: q.offsetParent ? q.firstElementChild.offsetWidth + q.lastElementChild.offsetWidth : 0 };
   });
-  check(`960px window, ${name}: fits`, r.inside && r.apart && r.spill <= 0 && r.quick <= 212 && r.seek >= min, JSON.stringify(r));
+  check(`960px window, ${name}: fits`, r.inside && r.apart && r.spill <= 0 && r.quick <= 222 && r.seek >= min, JSON.stringify(r));
 };
 await fits('times', 200);
 await page.click('#w-time'); await fits('frame numbers', 120); await page.click('#w-time');
-await page.keyboard.press('t'); await fits('quick trim', 200); await page.keyboard.press('Escape');
+await page.keyboard.press('t'); await fits('quick trim', 200);
+// Its widest state: saving, with the arrow that MKV and WebM trims get
+await page.evaluate(() => { document.querySelector('#w-save-opts').hidden = false; document.querySelector('#w-trim-save').textContent = 'Saving… 100%'; });
+await fits('saving a trim', 200); await page.keyboard.press('Escape');
 await page.setViewportSize({ width: 1320, height: 840 }); await page.mouse.move(600, 300); await page.waitForTimeout(150);
 await page.screenshot({ path: `${SHOTS}/75-dock-shown.png` });
 await browser.close(); server.close();
