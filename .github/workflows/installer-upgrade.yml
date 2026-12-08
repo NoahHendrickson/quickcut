@@ -1,5 +1,6 @@
 # Clipster was called QuickCut up to 1.5.3: check on real Windows that updating turns an
-# installed QuickCut into Clipster (src-tauri/windows/hooks.nsh).
+# installed QuickCut into Clipster, and its taskbar pin gets the new icon
+# (src-tauri/windows/hooks.nsh).
 name: Installer upgrade
 on:
   workflow_dispatch:
@@ -34,3 +35,17 @@ jobs:
           gh release download v1.5.3 --pattern 'QuickCut_1.5.3_x64-setup.exe'
           $new = (Get-Item src-tauri/target/release/bundle/nsis/Clipster_*-setup.exe).FullName
           ./test/windows/installer-upgrade.ps1 (Get-Item QuickCut_1.5.3_x64-setup.exe).FullName $new
+      - name: A taskbar pin gets the new icon
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.6.0 --pattern 'Clipster_1.6.0_x64-setup.exe'
+          $new = (Get-Item src-tauri/target/release/bundle/nsis/Clipster_*-setup.exe).FullName
+          ./test/windows/taskbar-icon.ps1 (Get-Item QuickCut_1.5.3_x64-setup.exe).FullName (Get-Item Clipster_1.6.0_x64-setup.exe).FullName $new
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: taskbar
+          path: shots
+          if-no-files-found: ignore
