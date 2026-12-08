@@ -1988,6 +1988,27 @@ function quickSet(which, t) {
   requestKeyframe();
   renderWatch();
 }
+// -1s / +1s: move one end of the trim by a second and show the frame it lands on.
+const NUDGES = [...$$('.nudge button')].map((btn) => ({ btn, which: btn.parentElement.id === 'w-nudge-in' ? 'in' : 'out', by: +btn.dataset.by }));
+/** Where that takes the end: up to the clip's edge, but never through the other end (null: it can't move). */
+function nudged(which, by) {
+  const from = which === 'in' ? S.inT : S.outT;
+  const t = clamp(snapFrame(from + by), 0, duration());
+  const room = which === 'in' ? S.outT - t : t - S.inT;
+  return Math.abs(t - from) < 1e-6 || room < Math.max(1 / fps(), 0.05) ? null : t;
+}
+for (const { btn, which, by } of NUDGES) {
+  btn.addEventListener('click', () => {
+    const t = S.quick && !S.quick.saved && !S.busy ? nudged(which, by) : null;
+    if (t == null) return;
+    video.pause();
+    if (which === 'in') S.inT = t;
+    else S.outT = t;
+    seek(t);
+    requestKeyframe();
+    renderWatch();
+  });
+}
 function dragQuickHandle(e, which) {
   const handle = $(which === 'in' ? '#w-h-in' : '#w-h-out');
   handle.classList.add('active');
@@ -2022,38 +2043,20 @@ function dragQuickHandle(e, which) {
   scrub.addEventListener('pointerup', up);
 }
 /** Switch the bar in or out of quick trim, and note what the seek bar is morphing to or from (see style.css). */
-let seekSlide = null;
 function showQuickTrim(on) {
   const body = document.body.classList;
   const was = body.contains('quicktrim');
-  const total = $('#w-total');
-  const width = was !== on ? scrub.clientWidth : 0;
-  const edge = was !== on ? total.getBoundingClientRect().right : 0;
-  body.toggle('quicktrim', on);
   const looping = body.contains('looping');
+  body.toggle('quicktrim', on);
   body.toggle('via-swap', looping && !on && (was || body.contains('via-swap')));
   if (on || looping) { // otherwise it's going back to the plain line, from whichever it was
     body.toggle('via-trim', on);
     body.toggle('via-loop', !on);
   }
-  if (was === on) return;
-  // The buttons on the right swap, so the seek bar changes length: slide it there, with its end time.
-  seekSlide?.cancel();
-  seekSlide = null;
-  const css = getComputedStyle(scrub);
-  const ms = parseFloat(css.getPropertyValue('--morph')) * 1000;
-  if (!width || !scrub.clientWidth || !ms) return;
-  seekSlide = total.animate([{ marginRight: `${scrub.clientWidth - width}px` }, { marginRight: '0px' }], { duration: ms, easing: css.getPropertyValue('--morph-ease') });
-  if (on) return;
-  // The buttons it was lying over come back once it's out of their way.
-  for (const b of $$('.w-normal :is(button, .proxy-chip)')) {
-    if (b.getBoundingClientRect().left < edge + 8) b.animate([{ opacity: 0 }, { opacity: 0, offset: 0.38 }, { opacity: 1, offset: 0.65 }, { opacity: 1 }], { duration: ms });
-  }
 }
 /** A knob grabbed mid-morph follows the pointer at once. */
 function settleScrub() {
   for (const a of scrub.getAnimations()) a.finish();
-  seekSlide?.finish();
 }
 function renderQuickTrim() {
   const q = S.quick;
@@ -2080,7 +2083,8 @@ function renderQuickTrim() {
   $('#w-quick-edit').hidden = !!q.saved;
   $('#w-quick-done').hidden = !q.saved;
   if (q.saved) $('#w-saved-name').textContent = `Saved ${basename(q.saved)}`;
-  if (!S.busy) $('#w-trim-save').textContent = 'Save trim';
+  if (!S.busy) $('#w-trim-save').innerHTML = '<span>Save<span class="wide"> trim</span></span>';
+  for (const { btn, which, by } of NUDGES) btn.disabled = nudged(which, by) == null;
   $('#w-trim-save').disabled = $('#w-trim-cancel').disabled = !!S.busy;
 }
 /** Quick trim = a plain lossless trim, without any Edit-mode effects. */

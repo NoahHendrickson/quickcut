@@ -676,9 +676,18 @@ body.magnified #vframe { cursor: grab; }
 body.magnified.panning #vframe { cursor: grabbing; }
 
 /* Quick trim: the kept part is the fill, with a knob at each end. The right side becomes Cancel / Save. */
-.w-quick { display: none; }
-body.quicktrim .w-normal { display: none; }
-body.quicktrim .w-quick { display: flex; width: 222px; justify-content: flex-end; } /* fixed: the trim bar never changes size */
+.pb-right { display: grid; align-items: center; flex-shrink: 0; gap: inherit; }
+.pb-right > * { grid-area: 1 / 1; }
+.w-normal { display: flex; align-items: center; gap: inherit; }
+body.quicktrim .w-normal, body:not(.quicktrim) .w-quick { visibility: hidden; }
+.w-quick { display: flex; justify-content: flex-end; min-width: 0; }
+#w-quick-edit { flex: 1; justify-content: flex-end; }
+/* Each end of the trim, a second at a time. Saving needs their room. */
+.nudge { display: flex; gap: 4px; margin-right: 12px; }
+#w-nudge-out { margin-right: auto; }
+.nudge button { width: 40px; padding: 0; justify-content: center; font-variant-numeric: tabular-nums; }
+#w-quick-edit:has(#w-trim-save:disabled) .nudge { display: none; }
+#watchbar .narrow { display: none; }
 #w-sel { left: calc(100% * var(--s0)); width: calc(100% * (var(--s1) - var(--s0))); margin-left: -4.5px; padding-right: calc(4.5px + 4.5px * var(--rise)); background: var(--accent); } /* like the Trim button and the editor's trim */
 body.via-trim #w-sel { opacity: var(--on); }
 /* With knobs on the bar (trim or loop) the playhead is a pin: a round head on a stem as wide as the
@@ -707,6 +716,11 @@ body.knobtip #w-head { opacity: 0; }
   #w-trim { font-size: 0; gap: 0; }
   #w-speed-btn { display: none; } /* the value opens the same menu */
   #w-speed-val { border-radius: var(--radius); margin-left: 0; }
+  #w-trim-cancel { width: var(--btn); padding: 0; justify-content: center; }
+  #watchbar .wide { display: none; }
+  #watchbar .narrow { display: block; }
+  .nudge button { width: 33px; font-size: 13px; }
+  #w-nudge-in { margin-right: 4px; }
   .pbar { gap: 12px; }
 }
 
