@@ -27,7 +27,7 @@ export function check(name, cond, extra = '') {
  * Returns { page, browser, server, base, errors, files, commands, emit, SHOTS }. `errors`
  * collects page and console errors: a script that ends with any exits with code 1.
  */
-export async function startApp({ src = process.argv[2] || path.join(here, '../src'), edit = false, dpr = 2 } = {}) {
+export async function startApp({ src = process.argv[2] || path.join(here, '../src'), edit = false, dpr = 2, motion = false } = {}) {
   const SRC = src;
   const SHOTS = '/tmp/qc-demo/shots';
   for (const d of [SHOTS, '/tmp/qc-shots', '/tmp/qc-test/out']) fs.mkdirSync(d, { recursive: true });
@@ -182,7 +182,7 @@ export async function startApp({ src = process.argv[2] || path.join(here, '../sr
   };
 
   const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--autoplay-policy=no-user-gesture-required'] });
-  const page = await browser.newPage({ viewport: { width: 1320, height: 840 }, deviceScaleFactor: dpr });
+  const page = await browser.newPage({ viewport: { width: 1320, height: 840 }, deviceScaleFactor: dpr, reducedMotion: motion ? 'no-preference' : 'reduce' }); // motion: test/ui-scrubber.mjs
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));

@@ -28,7 +28,7 @@ const pin = async (name, a, b, start, end) => {
   for (let t = start - 0.4; t <= start + 0.4; t += 0.08) { await at(t); off.push((await geo(a, b)).offTime); }
   check(`${name}: the pin moves past a knob without a jump`, off.every((x) => Math.abs(x) <= 0.5), off.join(' '));
   await at(start);
-  const knobs = () => page.evaluate(([a, b]) => [a, b].map((q) => document.querySelector(q).style.left).join(), [a, b]);
+  const knobs = () => page.evaluate(([a, b]) => [a, b].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().left * 10)).join(), [a, b]);
   const before = await knobs();
   const h = await page.locator('#w-head').boundingBox();
   await page.mouse.move(h.x + 6, h.y + 3); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(150);
@@ -56,7 +56,7 @@ console.log('playhead in the middle (5s):', JSON.stringify(await geo()));
 await page.screenshot({ path: '/tmp/hi/tuck2.png', clip: { x: sb.x - 40, y: sb.y - 30, width: 360, height: 80 } });
 await pin('loop', '#w-la', '#w-lb', 4, 6);
 await page.click('#w-loop-btn'); await page.waitForTimeout(150); await page.mouse.move(600, 300);
-check('loop off: a plain 3px knob again, as wide as the loop and trim knobs', await page.evaluate(() => ['#w-head', '#w-la i', '#w-h-in i'].every((q) => getComputedStyle(document.querySelector(q)).width === '3px')));
+check('loop off: a round 14px knob again', await page.evaluate(() => { const r = document.querySelector('#w-head i').getBoundingClientRect(), t = document.querySelector('#w-track').getBoundingClientRect(); return r.width === 14 && r.height === 14 && t.height === 4 && r.top + 7 === t.top + 2; }));
 await page.screenshot({ path: '/tmp/hi/tuck3.png', clip: { x: sb.x - 40, y: sb.y - 30, width: 360, height: 80 } });
 await page.keyboard.press('t'); await page.waitForTimeout(200);
 await at(5); await page.keyboard.press('i'); await at(9); await page.keyboard.press('o'); await page.waitForTimeout(150);

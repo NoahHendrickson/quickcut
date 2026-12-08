@@ -38,7 +38,7 @@ const steady = async (name, sel, next) => {
 };
 
 await same('Watch', '#watchbar', 36);
-check('Watch: 80px bar, 24px seek bar and volume slider', await page.evaluate(() => ['#watchbar', '#w-track', '.pb-vol .range-track'].map((q) => document.querySelector(q).getBoundingClientRect().height).join()) === '80,24,24');
+check('Watch: 80px bar, 4px seek bar, 24px volume slider', await page.evaluate(() => ['#watchbar', '#w-track', '.pb-vol .range-track'].map((q) => document.querySelector(q).getBoundingClientRect().height).join()) === '80,4,24');
 check('Watch: play, the skips, ... and mute are separate buttons, 8px apart', await page.evaluate(() => {
   const r = ['#w-play', '#w-back10', '#w-back5', '#w-fwd5', '#w-fwd10', '#w-more', '#w-mute'].map((q) => document.querySelector(q).getBoundingClientRect());
   return r.slice(1).every((b, i) => Math.abs(b.left - r[i].right - 8) < 0.1);
