@@ -1641,8 +1641,7 @@ const fmtRate = (v) => (Number.isInteger(v) ? v.toFixed(1) : fmtSpeed(v));
 function renderWatchTime(t) {
   lastWatchT = t;
   const d = duration() || 1;
-  $('#w-progress').style.setProperty('--p', clamp(t / d, 0, 1));
-  $('#w-head').style.left = `${clamp(t / d, 0, 1) * 100}%`;
+  scrub.style.setProperty('--p', clamp(t / d, 0, 1));
   const n = frameAt(t);
   const time = $('#w-time');
   if (S.quick && S.mode === 'watch') return; // while trimming the labels show the trim's start and end
@@ -1675,10 +1674,8 @@ function renderWatch() {
     : 'Loop a section: drag its ends on the seek bar (I / O set them to the playhead)';
   if (on) {
     const d = duration() || 1;
-    $('#w-loop').style.left = `${(a / d) * 100}%`;
-    $('#w-loop').style.width = `${((b - a) / d) * 100}%`;
-    $('#w-la').style.left = `${(a / d) * 100}%`;
-    $('#w-lb').style.left = `${(b / d) * 100}%`;
+    scrub.style.setProperty('--la', a / d);
+    scrub.style.setProperty('--lb', b / d);
   }
   renderQuickTrim();
   const mag = $('#w-mag');
@@ -1861,6 +1858,7 @@ function dragLoopEnd(e, which) {
   video.pause();
   // The end sits beside its time (outside the loop): keep the grab point so it doesn't jump.
   const grab = scrubT(e) - S.loop[which];
+  settleScrub();
   scrubBubble(S.loop[which], 'loop', '', KNOB_DX[which === 'a' ? 'in' : 'out']);
   const move = (ev) => {
     const t = snapFrame(scrubT(ev) - grab);
@@ -1955,11 +1953,16 @@ function startQuickTrim() {
   if (!S.path || S.busy) return;
   video.pause();
   S.quick = { prevIn: S.inT, prevOut: S.outT, saved: null, exact: !canExactCopy(S.info) };
-  // Start from the A-B loop if one is set, else the whole clip.
+  // Start from the A-B loop if one is set, else what you've played: the beginning up to the playhead
+  // (the whole clip when that's nothing).
   const { a, b } = S.loop;
   if (a != null && b != null) {
     S.inT = Math.floor(a * fps() + 1e-6) / fps();
     S.outT = b;
+  } else {
+    const t = currentT();
+    S.inT = 0;
+    S.outT = t < minLoop() ? duration() : Math.min(t, duration());
   }
   requestKeyframe();
   syncAll();
@@ -1977,6 +1980,9 @@ function endQuickTrim(keep) {
 function quickSet(which, t) {
   const d = duration();
   const minLen = Math.max(1 / fps(), 0.05);
+  // Past the other end: that end makes room, so I then O works anywhere in the clip.
+  if (which === 'in' && t > S.outT - minLen) S.outT = d;
+  if (which === 'out' && t < S.inT + minLen) S.inT = 0;
   if (which === 'in') S.inT = clamp(Math.floor(t * fps() + 1e-6) / fps(), 0, S.outT - minLen);
   else S.outT = clamp(t, S.inT + minLen, d);
   requestKeyframe();
@@ -1989,8 +1995,9 @@ function dragQuickHandle(e, which) {
   $('#w-hover').hidden = true;
   scrub.setPointerCapture(e.pointerId);
   video.pause();
-  scrubBubble(which === 'in' ? S.inT : S.outT, '', '', KNOB_DX[which]);
   const grab = scrubT(e) - (which === 'in' ? S.inT : S.outT);
+  settleScrub();
+  scrubBubble(which === 'in' ? S.inT : S.outT, '', '', KNOB_DX[which]);
   const move = (ev) => {
     const t = snapFrame(scrubT(ev) - grab);
     const minLen = Math.max(1 / fps(), 0.05);
@@ -2014,17 +2021,47 @@ function dragQuickHandle(e, which) {
   scrub.addEventListener('pointermove', move);
   scrub.addEventListener('pointerup', up);
 }
+/** Switch the bar in or out of quick trim, and note what the seek bar is morphing to or from (see style.css). */
+let seekSlide = null;
+function showQuickTrim(on) {
+  const body = document.body.classList;
+  const was = body.contains('quicktrim');
+  const total = $('#w-total');
+  const width = was !== on ? scrub.clientWidth : 0;
+  const edge = was !== on ? total.getBoundingClientRect().right : 0;
+  body.toggle('quicktrim', on);
+  const looping = body.contains('looping');
+  body.toggle('via-swap', looping && !on && (was || body.contains('via-swap')));
+  if (on || looping) { // otherwise it's going back to the plain line, from whichever it was
+    body.toggle('via-trim', on);
+    body.toggle('via-loop', !on);
+  }
+  if (was === on) return;
+  // The buttons on the right swap, so the seek bar changes length: slide it there, with its end time.
+  seekSlide?.cancel();
+  seekSlide = null;
+  const css = getComputedStyle(scrub);
+  const ms = parseFloat(css.getPropertyValue('--morph')) * 1000;
+  if (!width || !scrub.clientWidth || !ms) return;
+  seekSlide = total.animate([{ marginRight: `${scrub.clientWidth - width}px` }, { marginRight: '0px' }], { duration: ms, easing: css.getPropertyValue('--morph-ease') });
+  if (on) return;
+  // The buttons it was lying over come back once it's out of their way.
+  for (const b of $$('.w-normal :is(button, .proxy-chip)')) {
+    if (b.getBoundingClientRect().left < edge + 8) b.animate([{ opacity: 0 }, { opacity: 0, offset: 0.38 }, { opacity: 1, offset: 0.65 }, { opacity: 1 }], { duration: ms });
+  }
+}
+/** A knob grabbed mid-morph follows the pointer at once. */
+function settleScrub() {
+  for (const a of scrub.getAnimations()) a.finish();
+  seekSlide?.finish();
+}
 function renderQuickTrim() {
   const q = S.quick;
-  document.body.classList.toggle('quicktrim', !!q && S.mode === 'watch');
+  showQuickTrim(!!q && S.mode === 'watch');
   if (!q || !S.path) return;
   const d = duration() || 1;
-  const pi = (S.inT / d) * 100;
-  const po = (S.outT / d) * 100;
-  $('#w-sel').style.left = `${pi}%`;
-  $('#w-sel').style.width = `${po - pi}%`;
-  $('#w-h-in').style.left = `${pi}%`;
-  $('#w-h-out').style.left = `${po}%`;
+  scrub.style.setProperty('--sa', S.inT / d);
+  scrub.style.setProperty('--sb', S.outT / d);
   // Lossless cuts start on a keyframe: the start knob's tooltip and Save ▾ say where.
   const plan = planExport(S.info, { ...quickEdit(), exact: false });
   q.lead = !q.exact && S.keyframeFor === S.inT && plan.snapDelta > 0.0005 ? plan.snapDelta : 0;
