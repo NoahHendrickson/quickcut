@@ -56,6 +56,10 @@ cargo install --locked cargo-xwin
 rustup target add x86_64-pc-windows-msvc
 ```
 
+### The icon
+
+`src-tauri/icons/icon.svg` is the app icon. Sizes up to 64px in `icon.ico` are drawn from `icon-small.svg`, which has a larger, simpler mark. The PNG, ICO and ICNS files are exported from these two.
+
 ### The old name
 
 Clipster was called QuickCut up to 1.5.3. These keep the old name on purpose, so installed copies keep their settings and keep updating: the app's identifier (`com.quickcut.app`), `quickcut.exe`, the preview cache folder, the `.quickcut-tmp` marker on unfinished exports, the signing key and this repo. `src-tauri/windows/hooks.nsh` turns an installed QuickCut into Clipster when it updates; `.github/workflows/installer-upgrade.yml` tests that on Windows.
