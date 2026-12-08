@@ -12,9 +12,9 @@ await page.mouse.move(600, 300); await page.waitForTimeout(300);
 // Every button, as rendered (the time label is clickable text, not a button you'd see)
 const heights = (row) => page.evaluate((row) => [...document.querySelectorAll(`${row} button:not(.pb-time)`)].filter((b) => b.offsetParent)
   .map((b) => [b.id, b.getBoundingClientRect().height]), row);
-const same = async (name, row) => {
+const same = async (name, row, px) => {
   const all = await heights(row);
-  check(`${name}: every button is 32px tall`, all.length > 1 && all.every(([, h]) => h === 32), all.map(([id, h]) => `${id} ${h}`).join(', '));
+  check(`${name}: every button is ${px}px tall`, all.length > 1 && all.every(([, h]) => h === px), all.map(([id, h]) => `${id} ${h}`).join(', '));
 };
 
 // The fonts each text is really drawn with: the app's own files, not copies installed on this computer
@@ -37,7 +37,12 @@ const steady = async (name, sel, next) => {
   check(`${name}: the running time doesn't move anything`, seen.size === 1, [...seen].join(' | '));
 };
 
-await same('Watch', '#watchbar');
+await same('Watch', '#watchbar', 36);
+check('Watch: 65px bar, 24px seek bar and volume slider', await page.evaluate(() => ['#watchbar', '#w-track', '.pb-vol .range-track'].map((q) => document.querySelector(q).getBoundingClientRect().height).join()) === '65,24,24');
+check('Watch: play, the skips, ... and mute are separate buttons, 8px apart', await page.evaluate(() => {
+  const r = ['#w-play', '#w-back10', '#w-back5', '#w-fwd5', '#w-fwd10', '#w-more', '#w-mute'].map((q) => document.querySelector(q).getBoundingClientRect());
+  return r.slice(1).every((b, i) => Math.abs(b.left - r[i].right - 8) < 0.1);
+}));
 await bundled('#w-loop-btn', 'Cinnabar Interface');
 await bundled('#w-time', 'Cinnabar Interface Mono');
 await steady('Watch', '#w-time', '#w-scrub');
@@ -57,10 +62,10 @@ check('... button: held down and open share one fill, unlike rest and hover', he
 check('... button: same border and shadow in every state, no inner shadow', [hover, held, open].every((l) => l.edge === rest.edge) && !rest.edge.includes('inset'), rest.edge);
 
 await page.keyboard.press('t'); await page.waitForTimeout(200);
-await same('Quick trim', '#watchbar');
+await same('Quick trim', '#watchbar', 36);
 await page.keyboard.press('Escape');
 await page.keyboard.press('e'); await page.waitForTimeout(400);
-await same('Edit', '#ed-head');
+await same('Edit', '#ed-head', 32);
 await bundled('#e-back', 'Cinnabar Interface');
 await steady('Edit', '#time-current', '#time-total');
 await page.screenshot({ path: `${SHOTS}/95-type-edit.png` });

@@ -24,6 +24,23 @@ for (const w of [960, 1100, 1200, 1320, 1440, 1600, 1920]) {
   }, w));
 }
 console.log(rows.join('\n'));
+// The smallest window, with the longest labels and the other sets of buttons
+await page.setViewportSize({ width: 960, height: 620 });
+const fits = async (name, min) => {
+  await page.mouse.move(480, 200); await page.waitForTimeout(250);
+  const r = await page.evaluate(() => {
+    const bar = document.querySelector('#watchbar').getBoundingClientRect();
+    const seen = [...document.querySelectorAll('#watchbar .pb-group, #watchbar .pb-seek, #watchbar button')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect());
+    const q = document.querySelector('.w-quick');
+    const groups = [...document.querySelector('#watchbar').children].filter((g) => g.offsetParent).map((g) => [g.getBoundingClientRect(), g.scrollWidth - g.clientWidth]);
+    return { seek: Math.round(document.querySelector('#w-scrub').getBoundingClientRect().width), inside: seen.every((b) => b.right <= bar.right + 0.5 && b.left >= bar.left),
+      apart: groups.every(([g], i) => !i || g.left >= groups[i - 1][0].right - 0.5), spill: Math.max(...groups.map(([, s]) => s)), quick: q.offsetParent ? q.firstElementChild.offsetWidth + q.lastElementChild.offsetWidth : 0 };
+  });
+  check(`960px window, ${name}: fits`, r.inside && r.apart && r.spill <= 0 && r.quick <= 212 && r.seek >= min, JSON.stringify(r));
+};
+await fits('times', 200);
+await page.click('#w-time'); await fits('frame numbers', 120); await page.click('#w-time');
+await page.keyboard.press('t'); await fits('quick trim', 200); await page.keyboard.press('Escape');
 await page.setViewportSize({ width: 1320, height: 840 }); await page.mouse.move(600, 300); await page.waitForTimeout(150);
 await page.screenshot({ path: `${SHOTS}/75-dock-shown.png` });
 await browser.close(); server.close();

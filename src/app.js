@@ -1642,31 +1642,12 @@ function renderWatchTime(t) {
   lastWatchT = t;
   const d = duration() || 1;
   $('#w-progress').style.setProperty('--p', clamp(t / d, 0, 1));
-  $('#w-head').style.left = playheadLeft(t, d);
+  $('#w-head').style.left = `${clamp(t / d, 0, 1) * 100}%`;
   const n = frameAt(t);
   const time = $('#w-time');
   if (S.quick && S.mode === 'watch') return; // while trimming the labels show the trim's start and end
   time.textContent = settings.showFrames ? `Frame ${n.toLocaleString()}` : fmtLabel(t);
   time.title = `${settings.showFrames ? fmt(t) : `Frame ${n.toLocaleString()}`} of ${frameCount().toLocaleString()} · ${Math.round(fps() * 100) / 100} fps\nClick to show ${settings.showFrames ? 'the time' : 'frame numbers'}`;
-}
-/**
- * Where to draw the playhead. With knobs on the bar (trim knobs or loop ends), it never sits
- * on one: within a knob's width it's drawn just inside it instead (right of the start knob,
- * left of the end knob).
- */
-function playheadLeft(t, d) {
-  const w = scrub.clientWidth;
-  const { a, b } = S.loop;
-  const ends = S.quick ? [S.inT, S.outT] : a != null && b != null ? [a, b] : null;
-  if (!ends || !w) return `${clamp(t / d, 0, 1) * 100}%`;
-  let x = clamp(t / d, 0, 1) * w;
-  // Around each time: a 4px knob with 3px of fill on its outer side.
-  const [s0, e0] = ends.map((v) => (v / d) * w);
-  const OUT = 6; // outer side: the 2px stem against the end of the fill
-  const IN = 6; // inner side: the same distance from the knob
-  if (x > s0 - OUT && x < s0 + IN) x = x >= s0 - 0.5 ? s0 + IN : s0 - OUT;
-  if (x > e0 - IN && x < e0 + OUT) x = x <= e0 + 0.5 ? e0 - IN : e0 + OUT;
-  return `${x}px`;
 }
 function renderWatch() {
   const r = S.watchRate;
@@ -1676,9 +1657,11 @@ function renderWatch() {
   if (S.path) {
     // Fixed widths (monospace): the bar never changes size as the numbers change.
     const d = duration();
-    const longest = (a) => Math.max(...a.map((x) => x.length));
-    $('#w-time').style.minWidth = `${longest([fmtLabel(d), `Frame ${frameCount().toLocaleString()}`])}ch`;
-    $('#w-total').style.minWidth = `${longest([fmtLabel(d), `of ${frameCount().toLocaleString()}`])}ch`;
+    // Frame numbers are longer, so they only take their room while they're shown.
+    const room = (frames) => `${Math.max(fmtLabel(d).length, settings.showFrames ? frames.length : 0)}ch`;
+    $('#w-time').style.minWidth = room(`Frame ${frameCount().toLocaleString()}`);
+    $('#w-total').style.minWidth = room(`of ${frameCount().toLocaleString()}`);
+    $$('.pb-time').forEach((el) => el.classList.toggle('frames', !!settings.showFrames));
     // Edit-row time fields fit the longest time in this video (0:07.00 or 1:02:07.00)
     $('#editor').style.setProperty('--tch', fmt(d).length);
   }
@@ -1754,8 +1737,11 @@ scrub.addEventListener('pointerdown', (e) => {
   scrub.classList.add('drag');
   const wasPlaying = !video.paused;
   video.pause();
-  seek(scrubT(e));
-  const move = (ev) => seek(scrubT(ev));
+  // Grabbed by the pin's head: it stays under the cursor where you took it, instead of jumping to it.
+  const r = scrub.getBoundingClientRect();
+  const off = e.target.id === 'w-head' ? e.clientX - r.left - (currentT() / duration()) * r.width : 0;
+  const move = (ev) => seek(scrubT({ clientX: ev.clientX - off }));
+  if (!off) move(e);
   const up = () => {
     scrub.classList.remove('drag');
     scrub.removeEventListener('pointermove', move);

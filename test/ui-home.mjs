@@ -155,6 +155,8 @@ await page.keyboard.press('w');
 await page.hover('.pb-vol');
 await page.waitForTimeout(250);
 const vol = await page.locator('#w-volume').boundingBox();
+const volBtn = await page.locator('.pb-vol').boundingBox();
+check(volBtn.height === 36 && vol.x >= volBtn.x + 36 && vol.x + vol.width <= volBtn.x + volBtn.width - 4, 'the volume button grows to hold its slider');
 await page.mouse.click(vol.x + 5 + 0.4 * (vol.width - 10), vol.y + vol.height / 2);
 await page.waitForTimeout(150);
 const v = await page.$eval('#w-volume', (el) => [el.value, el.parentElement.style.getPropertyValue('--p')]);
