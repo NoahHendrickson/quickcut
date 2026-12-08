@@ -64,13 +64,20 @@ check('the same thin line as before', JSON.stringify(plain) === JSON.stringify(b
 f = await film('t');
 const trim = await look();
 check('a trim starts at the beginning and ends at the playhead', trim.trim.join() === '0,8' && trim.thick === 24 && trim.shows === '0,0,1,0,1' && trim.still === rest.still, JSON.stringify(trim));
-check('the longer seek bar slides there', f.ms > 200 && f.ms < 600 && f.slid > 100 && f.jump < f.slid * 0.6, JSON.stringify(f));
+check('over half a second, and the seek bar keeps its length', f.ms > 200 && f.ms < 600 && f.jump === 0 && trim.bar === rest.bar && trim.right === rest.right, JSON.stringify(f));
+// -1s / +1s at each end
+const press = async (end, by) => { await page.click(`#w-nudge-${end} [data-by="${by}"]`); await page.waitForTimeout(150); return [...(await look()).trim, Math.round((await page.evaluate(() => document.querySelector('#video').currentTime)) * 10) / 10].join(); };
+const off = () => page.evaluate(() => [...document.querySelectorAll('.nudge button')].map((b) => +b.disabled).join(''));
+const steps = [await off(), await press('in', 1), await press('in', 1), await press('in', -1), await press('out', 1), await press('out', -1), await press('out', -1), await off()];
+check('-1s / +1s move one end by a second and show its frame', steps.join(' ') === '1000 1,8,1 2,8,2 1,8,1 1,9,9 1,8,8 1,7,7 0000', steps.join(' '));
+for (let i = 0; i < 5; i++) await press('in', 1);
+check('an end never goes through the other one', (await look()).trim.join() === '6,7' && (await off()) === '0110', `${(await look()).trim} ${await off()}`);
 await page.locator('#watchbar').screenshot({ path: `${SHOTS}/78-scrubber-trim.png` });
 await at(12); await page.keyboard.press('i'); await at(16); await page.keyboard.press('o'); await page.waitForTimeout(100);
 check('I then O work past the end of the trim', (await look()).trim.join() === '12,16', JSON.stringify((await look()).trim));
 await at(8);
 f = await film('Escape');
-check('cancelled: it slides back, and the buttons are all there again', f.slid > 100 && f.jump < f.slid * 0.6 && JSON.stringify({ ...(await look()), trim: 0 }) === JSON.stringify({ ...rest, trim: 0 }), JSON.stringify(f));
+check('cancelled: the same thin line and buttons again', f.jump === 0 && JSON.stringify({ ...(await look()), trim: 0 }) === JSON.stringify({ ...rest, trim: 0 }), JSON.stringify(f));
 
 // Grabbed mid-morph, a knob goes where the pointer goes
 await page.keyboard.press('t'); await page.waitForTimeout(250);

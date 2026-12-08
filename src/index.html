@@ -134,38 +134,51 @@
         </div>
         <span class="pb-time" id="w-total">0:00</span>
       </div>
-      <div class="pb-group w-normal">
-        <button class="pb-btn" id="w-loop-btn" title="Loop a section: drag its ends on the seek bar (I / O set them, X stops)"><svg><use href="#i-loop"/></svg>Loop</button>
-        <div class="pb-split" id="w-speed">
-          <button class="pb-btn" id="w-speed-btn" title="Playback speed ([ slower, ] faster, R normal)"><svg><use href="#i-fast-forward"/></svg>Playback speed</button>
-          <button class="pb-btn" id="w-speed-val" title="Choose a speed"><span id="w-speed-label">1.0</span><svg class="caret"><use href="#i-chev-down"/></svg></button>
-        </div>
-        <button class="pb-btn" id="w-mag" title="Picture zoom. Click to reset (0)" hidden></button>
-      </div>
-      <div class="pb-group w-normal">
-        <button class="pb-btn" id="w-full-edit" title="Open the editor: speed, zoom, sound, split, export (E)"><svg><use href="#i-edit"/></svg>Edit</button>
-        <button class="pb-btn" id="w-split" title="Split into several videos (P)"><svg><use href="#i-split"/></svg>Split</button>
-        <button class="pb-btn primary" id="w-trim" title="Quickly trim this clip (T)"><svg><use href="#i-trim"/></svg>Trim</button>
-      </div>
-      <div class="pb-group w-normal pb-tools">
-        <span class="proxy-chip" id="w-proxy" hidden title="This video's format can't be played directly on this PC, so you're watching a 1080p preview copy. Exports always use the original at full quality. (Installing the HEVC Video Extensions from the Microsoft Store lets Windows play HEVC directly.)">Preview copy</span>
-        <button class="btn update" id="btn-update" hidden></button>
-        <button class="pb-icon" id="btn-open" title="Open a video (Ctrl+O)"><svg><use href="#i-folder"/></svg></button>
-        <button class="pb-icon" id="btn-help" title="Keyboard shortcuts (?)"><svg><use href="#i-help"/></svg></button>
-        <button class="pb-square" id="w-fullscreen" title="Full screen (F, or double-click the video)"><svg><use href="#i-fullscreen"/></svg></button>
-      </div>
-      <div class="pb-group w-quick">
-        <div id="w-quick-edit" class="group">
-          <button class="pb-btn" id="w-trim-cancel" title="Esc">Cancel</button>
-          <div class="pb-split" id="w-save-split">
-            <button class="pb-btn primary" id="w-trim-save" title="Saves a new video. Your original stays untouched (Enter)">Save trim</button>
-            <button class="pb-btn primary" id="w-save-opts" title="Lossless or frame-exact"><svg class="caret"><use href="#i-chev-down"/></svg></button>
+      <!-- The buttons on the right, and the ones a quick trim puts in their place: one on top of the other, so the seek bar never changes length -->
+      <div class="pb-right">
+        <div class="w-normal">
+          <div class="pb-group">
+            <button class="pb-btn" id="w-loop-btn" title="Loop a section: drag its ends on the seek bar (I / O set them, X stops)"><svg><use href="#i-loop"/></svg>Loop</button>
+            <div class="pb-split" id="w-speed">
+              <button class="pb-btn" id="w-speed-btn" title="Playback speed ([ slower, ] faster, R normal)"><svg><use href="#i-fast-forward"/></svg>Playback speed</button>
+              <button class="pb-btn" id="w-speed-val" title="Choose a speed"><span id="w-speed-label">1.0</span><svg class="caret"><use href="#i-chev-down"/></svg></button>
+            </div>
+            <button class="pb-btn" id="w-mag" title="Picture zoom. Click to reset (0)" hidden></button>
+          </div>
+          <div class="pb-group">
+            <button class="pb-btn" id="w-full-edit" title="Open the editor: speed, zoom, sound, split, export (E)"><svg><use href="#i-edit"/></svg>Edit</button>
+            <button class="pb-btn" id="w-split" title="Split into several videos (P)"><svg><use href="#i-split"/></svg>Split</button>
+            <button class="pb-btn primary" id="w-trim" title="Quickly trim this clip (T)"><svg><use href="#i-trim"/></svg>Trim</button>
+          </div>
+          <div class="pb-group pb-tools">
+            <span class="proxy-chip" id="w-proxy" hidden title="This video's format can't be played directly on this PC, so you're watching a 1080p preview copy. Exports always use the original at full quality. (Installing the HEVC Video Extensions from the Microsoft Store lets Windows play HEVC directly.)">Preview copy</span>
+            <button class="btn update" id="btn-update" hidden></button>
+            <button class="pb-icon" id="btn-open" title="Open a video (Ctrl+O)"><svg><use href="#i-folder"/></svg></button>
+            <button class="pb-icon" id="btn-help" title="Keyboard shortcuts (?)"><svg><use href="#i-help"/></svg></button>
+            <button class="pb-square" id="w-fullscreen" title="Full screen (F, or double-click the video)"><svg><use href="#i-fullscreen"/></svg></button>
           </div>
         </div>
-        <div id="w-quick-done" class="group" hidden>
-          <span id="w-saved-name" hidden></span>
-          <button class="pb-btn" id="w-saved-reveal">Show in folder</button>
-          <button class="pb-btn primary" id="w-trim-done">Done</button>
+        <div class="w-quick">
+          <div id="w-quick-edit" class="group">
+            <div class="nudge" id="w-nudge-in">
+              <button class="pb-btn" data-by="-1" title="Start the trim 1 second earlier" aria-label="Start the trim 1 second earlier">−1s</button>
+              <button class="pb-btn" data-by="1" title="Start the trim 1 second later" aria-label="Start the trim 1 second later">+1s</button>
+            </div>
+            <div class="nudge" id="w-nudge-out">
+              <button class="pb-btn" data-by="-1" title="End the trim 1 second earlier" aria-label="End the trim 1 second earlier">−1s</button>
+              <button class="pb-btn" data-by="1" title="End the trim 1 second later" aria-label="End the trim 1 second later">+1s</button>
+            </div>
+            <button class="pb-btn" id="w-trim-cancel" title="Cancel (Esc)" aria-label="Cancel"><span class="wide">Cancel</span><svg class="narrow"><use href="#i-x"/></svg></button>
+            <div class="pb-split" id="w-save-split">
+              <button class="pb-btn primary" id="w-trim-save" title="Saves a new video. Your original stays untouched (Enter)"><span>Save<span class="wide"> trim</span></span></button>
+              <button class="pb-btn primary" id="w-save-opts" title="Lossless or frame-exact"><svg class="caret"><use href="#i-chev-down"/></svg></button>
+            </div>
+          </div>
+          <div id="w-quick-done" class="group" hidden>
+            <span id="w-saved-name" hidden></span>
+            <button class="pb-btn" id="w-saved-reveal">Show in folder</button>
+            <button class="pb-btn primary" id="w-trim-done">Done</button>
+          </div>
         </div>
       </div>
     </section>
