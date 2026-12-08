@@ -124,12 +124,12 @@ check(title.y > H * 0.2 && title.y < H * 0.45, `hero in the upper part of the wi
 const firstCard = await box('#recent-grid .vcard >> nth=0');
 check(recentBox.y > hero.y + hero.height && firstCard.y + firstCard.height <= H, `recent videos below it, first row fully in view (ends at ${Math.round(firstCard.y + firstCard.height)}px of ${H})`);
 if (!process.env.QC_NO_UPDATE) {
-  const upd = await box('#home-update');
-  check(await page.isVisible('#home-update') && await page.textContent('#home-update') === 'Update to 1.3.0', 'update button shown');
-  check(upd.y === openBtn.y && upd.x > openBtn.x + openBtn.width, 'update button next to Open video');
-  check((await page.getAttribute('#home-update', 'title')).startsWith('Recent videos on the home screen'), 'update notes in its tooltip');
+  const upd = await box('#update-card');
+  check(await page.isVisible('#update-card') && await page.textContent('#upd-text') === 'v1.3.0', 'update banner shown (its states are in ui-update.mjs)');
+  check(upd.y === 16 && upd.x > openBtn.x + openBtn.width && upd.y + upd.height < recentBox.y, 'update banner top right, clear of the rest');
+  check((await page.getAttribute('#update-card', 'title')).startsWith('Recent videos on the home screen'), 'update notes in its tooltip');
 } else {
-  check(await page.isHidden('#home-update'), 'no update: no update button');
+  check(await page.isHidden('#update-card'), 'no update: no update banner');
 }
 check(thumbCalls === 3, `one thumbnail per file (${thumbCalls})`);
 check(await page.$$eval('#folder-grid .vcard', (cs) => cs.every((c) => ['.vname', '.vmeta', '.vdur'].every((q) => c.querySelector(`.vthumb .vinfo ${q}`)))), 'name, date · size and length sit on the thumbnail');

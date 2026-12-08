@@ -20,7 +20,7 @@ The file name and its details are in the window's title bar, and one bar of cont
 2. Windows SmartScreen may say "Windows protected your PC" because the app isn't code-signed with a paid certificate: click **More info → Run anyway**.
 3. On first launch QuickCut downloads its video engine (ffmpeg, 78 MB, checksum-verified) once.
 
-QuickCut checks for updates when it starts. When there's a new version, an **Update** button appears in the player bar: one click downloads, installs and restarts. Updates are signed; the app refuses any update not signed with the project's key.
+QuickCut checks for updates when it starts. When there's a new version, a **New version available** card appears in the top right of the home screen: **Update** downloads, installs and restarts. With a video open, the update icon with a green dot in the player bar opens the same card, so it never covers the video on its own. Updates are signed; the app refuses any update not signed with the project's key.
 
 ## Quality
 

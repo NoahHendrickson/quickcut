@@ -1969,6 +1969,7 @@ new ResizeObserver(() => { clampMag(); lastMagCss = ''; }).observe(vframe);
 // ---------------------------------------------------------------------------
 function startQuickTrim() {
   if (!S.path || S.busy) return;
+  closeMenu(); // its button is about to be hidden
   video.pause();
   S.quick = { prevIn: S.inT, prevOut: S.outT, saved: null, exact: !canExactCopy(S.info) };
   // Start from the A-B loop if one is set, else what you've played: the beginning up to the playhead
@@ -2467,50 +2468,83 @@ const engineReady = ensureEngine();
 // ---------------------------------------------------------------------------
 // In-app updates
 // ---------------------------------------------------------------------------
+// One card (#update-card) shows all of it. On Home it sits in the top right corner. With a video open that corner
+// is the picture, so the Watch bar has a button that opens the card, like a menu. Editing shows neither.
 let pendingUpdate = null;
+let updating = null;    // while downloading: { ratio (null = size unknown), amount }
+let updateError = '';
+const updateCard = $('#update-card'); // these are kept because closeMenu() takes the card off the page
+const updateUi = { title: $('#upd-title'), text: $('#upd-text'), amount: $('#upd-amount'), bar: $('#upd-bar'), go: $('#upd-go') };
+function renderUpdate() {
+  const btn = $('#btn-update');
+  updateCard.hidden = btn.hidden = !pendingUpdate;
+  if (!pendingUpdate) return;
+  const { version, notes } = pendingUpdate;
+  const state = updating ? 'updating' : updateError ? 'failed' : 'available';
+  const title = { updating: updating?.ratio === 1 ? 'Restarting…' : 'Downloading update', failed: 'Update failed', available: 'New version available' }[state];
+  updateCard.dataset.state = btn.dataset.state = state;
+  updateCard.title = updateError || notes || '';
+  btn.title = `${title} (v${version})${updateError || notes ? `\n${updateError || notes}` : ''}`;
+  btn.setAttribute('aria-label', title);
+  if (updateUi.title.textContent !== title) updateUi.title.textContent = title; // read out only when it changes
+  updateUi.text.textContent = updateError || `v${version}`;
+  updateUi.amount.textContent = $('#btn-update-amount').textContent = updating ? updating.amount : '';
+  updateUi.bar.hidden = updating?.ratio == null;
+  updateUi.bar.firstElementChild.style.width = `${(updating?.ratio || 0) * 100}%`;
+  updateUi.go.hidden = !!updating;
+  updateUi.go.textContent = updateError ? 'Try again' : 'Update';
+}
 async function checkForUpdate(manual = false) {
   const status = $('#update-status');
   if (manual) status.textContent = 'Checking…';
+  let found;
   try {
-    pendingUpdate = await invoke('check_update');
+    found = await invoke('check_update');
   } catch (e) {
     if (manual) status.textContent = `Couldn't check (${String(e).slice(0, 80)})`;
     return;
   }
-  const btn = $('#btn-update');
-  btn.hidden = $('#home-update').hidden = !pendingUpdate;
-  if (pendingUpdate) {
-    btn.textContent = `Update to ${pendingUpdate.version}`;
-    btn.title = pendingUpdate.notes || 'A new version of QuickCut is available';
-    status.textContent = `Version ${pendingUpdate.version} is available`;
-    $('#home-update').textContent = btn.textContent;
-    $('#home-update').title = btn.title;
-  } else if (manual) {
-    status.textContent = "You're up to date";
+  if (!updating) { // else it's already on its way
+    pendingUpdate = found;
+    updateError = '';
+    renderUpdate();
   }
+  if (found) status.textContent = `Version ${found.version} is available`;
+  else if (manual) status.textContent = "You're up to date";
 }
 async function installUpdate() {
-  if (!pendingUpdate) return;
+  if (!pendingUpdate || updating) return;
   if (working()) return toast(`Finish or cancel the ${S.busy === 'split' ? 'split' : 'export'} first`);
-  const btns = [$('#btn-update'), $('#home-update')];
-  const label = (t) => btns.forEach((b) => (b.textContent = t));
-  btns.forEach((b) => (b.disabled = true));
-  label('Downloading update…');
+  closeMenu(); // off the video: the button in the bar shows the progress
+  updateError = '';
+  updating = { ratio: 0, amount: '0%' };
+  renderUpdate();
   const unlisten = await T.event.listen('update-progress', (e) => {
+    if (!updating) return;
     const { downloaded, total } = e.payload;
-    label(total ? `Updating… ${Math.round((downloaded / total) * 100)}%` : 'Updating…');
+    const ratio = total ? Math.min(1, downloaded / total) : null;
+    updating = { ratio, amount: total ? `${Math.floor(ratio * 100)}%` : `${Math.round(downloaded / 1e6)} MB` };
+    renderUpdate();
   });
   try {
     await invoke('install_update'); // the app restarts into the new version
   } catch (e) {
     unlisten();
-    btns.forEach((b) => (b.disabled = false));
-    label(`Update to ${pendingUpdate.version}`);
-    toast(`Update failed: ${String(e).slice(0, 160)}`, 6000);
+    updating = null;
+    updateError = String(e).slice(0, 160) || 'Something went wrong';
+    renderUpdate();
+    // Not on screen (a video is open, or Home is scrolled down)? Say it where it's seen.
+    if (updateCard.getBoundingClientRect().bottom <= 0) toast(`Update failed: ${updateError}`, 6000);
   }
 }
-$('#btn-update').addEventListener('click', installUpdate);
-$('#home-update').addEventListener('click', installUpdate);
+updateUi.go.addEventListener('click', installUpdate);
+$('#btn-update').addEventListener('click', (e) => {
+  if (popMenu?.el === updateCard) return closeMenu();
+  closeMenu();
+  updateCard.classList.add('pop');
+  showMenu(e.currentTarget, updateCard);
+});
+video.addEventListener('play', () => popMenu?.el === updateCard && closeMenu()); // never over a video you start watching
 $('#btn-check-update').addEventListener('click', () => checkForUpdate(true));
 invoke('app_version').then((v) => ($('#app-version').textContent = `v${v}`));
 // Check right away so the home screen can offer the update before a video is opened.
@@ -2796,6 +2830,10 @@ function openMenu(anchor, items) {
     }
     el.appendChild(row);
   }
+  showMenu(anchor, el);
+}
+/** Put a menu (or the update card) on screen next to the button that opens it, until closeMenu(). */
+function showMenu(anchor, el) {
   document.body.appendChild(el);
   // Below the button if it fits, else above (clear of the whole Watch bar).
   const r = anchor.getBoundingClientRect();
