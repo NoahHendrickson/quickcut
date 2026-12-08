@@ -55,14 +55,16 @@ await dragTo('#w-h-out', 0.35);
 await log('dragged end');
 await page.mouse.move(5, 5);
 await page.screenshot({ path: `${SHOTS}/64-quick-trim.png` });
-// The playhead's stem is dark over the white selection, and white beside it
+// The selection is the Trim button's blue, with white knobs; the playhead crosses it in white
 {
   const at = await page.evaluate(() => document.querySelector('#video').currentTime);
-  for (const [name, t, dark] of [['inside', 6, true], ['before', 2, false], ['after', 15, false]]) {
-    await page.evaluate((t) => { document.querySelector('#video').currentTime = t; }, t); await page.waitForTimeout(250);
-    check(`playhead ${name} the trim: ${dark ? 'dark' : 'white'} stem`, (await page.evaluate(() => getComputedStyle(document.querySelector('#w-head')).backgroundImage.includes('1e1e1e'))) === dark);
-    await page.locator('#watchbar').screenshot({ path: `${SHOTS}/64-playhead-${name}.png` });
-  }
+  await page.evaluate(() => { document.querySelector('#video').currentTime = 6; }); await page.waitForTimeout(250);
+  await page.locator('#watchbar').screenshot({ path: `${SHOTS}/64-playhead-inside.png` });
+  const look = await page.evaluate(() => {
+    const c = (q) => getComputedStyle(document.querySelector(q));
+    return { sel: c('#w-sel').backgroundColor, gradient: c('#w-sel').backgroundImage, button: c('#w-trim-save').backgroundColor, knobs: [c('#w-h-in i').backgroundColor, c('#w-h-out i').backgroundColor], seek: c('#w-progress').backgroundColor };
+  });
+  check('trim selection: the same solid blue as the button, white knobs', look.sel === look.button && look.gradient === 'none' && look.knobs.every((k) => k === 'rgb(255, 255, 255)'), JSON.stringify(look));
   await page.evaluate((t) => { document.querySelector('#video').currentTime = t; }, at); await page.waitForTimeout(250);
 }
 await page.keyboard.press('Space');
