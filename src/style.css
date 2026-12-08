@@ -642,7 +642,7 @@ body.magnified.panning #vframe { cursor: grabbing; }
 /* Quick trim: the kept part is the fill, with a knob at each end. The right side becomes Cancel / Save. */
 .w-quick { display: none; }
 body.quicktrim .w-normal { display: none; }
-body.quicktrim .w-quick { display: flex; width: 212px; justify-content: flex-end; } /* fixed: the trim bar never changes size */
+body.quicktrim .w-quick { display: flex; width: 222px; justify-content: flex-end; } /* fixed: the trim bar never changes size */
 body.quicktrim :is(#w-progress, #w-loop, .w-lhandle) { display: none; }
 #w-sel { background: var(--accent); } /* like the Trim button and the editor's trim */
 body.quicktrim #w-sel { display: block; }
