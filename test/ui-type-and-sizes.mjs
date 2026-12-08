@@ -44,7 +44,7 @@ check('Watch: play, the skips, ... and mute are separate buttons, 8px apart', aw
   return r.slice(1).every((b, i) => Math.abs(b.left - r[i].right - 8) < 0.1);
 }));
 await bundled('#w-loop-btn', 'Cinnabar Interface');
-await bundled('#w-time', 'Cinnabar Interface Mono');
+await bundled('#w-time', 'Cinnabar Interface'); // not the Mono: its 0 has a slash
 await steady('Watch', '#w-time', '#w-scrub');
 await page.click('#w-time'); await page.waitForTimeout(100);
 await steady('Watch, frame numbers', '#w-time', '#w-scrub');

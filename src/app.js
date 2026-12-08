@@ -1654,12 +1654,12 @@ function renderWatch() {
   $('#w-speed').classList.toggle('changed', Math.abs(r - 1) > 1e-6);
   $('#w-total').textContent = !S.path ? '0:00' : settings.showFrames ? `of ${frameCount().toLocaleString()}` : formatTime(duration(), false);
   if (S.path) {
-    // Fixed widths (monospace): the bar never changes size as the numbers change.
+    // Room for the longest text: the bar never changes size as the numbers change.
     const d = duration();
     // Frame numbers are longer, so they only take their room while they're shown.
-    const room = (frames) => `${Math.max(fmtLabel(d).length, settings.showFrames ? frames.length : 0)}ch`;
-    $('#w-time').style.minWidth = room(`Frame ${frameCount().toLocaleString()}`);
-    $('#w-total').style.minWidth = room(`of ${frameCount().toLocaleString()}`);
+    const room = (frames) => (settings.showFrames ? frames : fmtLabel(d));
+    $('#w-time').dataset.room = room(`Frame ${frameCount().toLocaleString()}`);
+    $('#w-total').dataset.room = room(`of ${frameCount().toLocaleString()}`);
     $$('.pb-time').forEach((el) => el.classList.toggle('frames', !!settings.showFrames));
     // Edit-row time fields fit the longest time in this video (0:07.00 or 1:02:07.00)
     $('#editor').style.setProperty('--tch', fmt(d).length);
