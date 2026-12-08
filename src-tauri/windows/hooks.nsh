@@ -43,25 +43,6 @@ Var QuickCutDir
   ${EndIf}
 !macroend
 
-; Windows remembers the icon of an exe by its path, so after an update a taskbar pin kept
-; showing the old icon. Tell it about the exe, the pin and icons in general: the taskbar only
-; redraws a pin after all three (tested one by one on Windows Server 2025, which has Windows
-; 11's taskbar). A pin keeps the name it was made with.
-!macro REFRESH_PIN name
-  StrCpy $0 "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\${name}.lnk"
-  ${If} ${FileExists} $0
-    System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x1005, w r0, p 0)' ; SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSH
-  ${EndIf}
-!macroend
-
-!macro REFRESH_ICONS
-  StrCpy $0 "$INSTDIR\${MAINBINARYNAME}.exe"
-  System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x1005, w r0, p 0)'
-  !insertmacro REFRESH_PIN "QuickCut"
-  !insertmacro REFRESH_PIN "${PRODUCTNAME}"
-  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x1000, p 0, p 0)' ; SHCNE_ASSOCCHANGED, SHCNF_FLUSH
-!macroend
-
 !macro NSIS_HOOK_POSTINSTALL
   ${If} $QuickCutDir != ""
     !insertmacro RENAME_QUICKCUT_SHORTCUT "$SMPROGRAMS"
@@ -69,5 +50,7 @@ Var QuickCutDir
     DeleteRegKey SHCTX "${QUICKCUT_UNINSTKEY}"
     DeleteRegKey SHCTX "${MANUKEY}\QuickCut"
   ${EndIf}
-  !insertmacro REFRESH_ICONS
+  ; So a taskbar pin gets the new icon. The app does it (src/icons.rs), because the same calls
+  ; from this 32-bit installer left the old icon.
+  Exec '"$INSTDIR\${MAINBINARYNAME}.exe" --refresh-icons'
 !macroend

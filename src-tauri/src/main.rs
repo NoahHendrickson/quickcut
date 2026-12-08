@@ -1,6 +1,8 @@
 // Hide the console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod icons;
 mod server;
 
 use serde::Serialize;
@@ -992,6 +994,11 @@ async fn install_update(app: AppHandle) -> CmdResult<()> {
 }
 
 fn main() {
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).is_some_and(|a| a == "--refresh-icons") {
+        icons::refresh();
+        return;
+    }
     let server = server::MediaServer::start().expect("failed to start local media server");
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())

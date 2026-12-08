@@ -1,6 +1,6 @@
 # Clipster was called QuickCut up to 1.5.3: check on real Windows that updating turns an
 # installed QuickCut into Clipster, and its taskbar pin gets the new icon
-# (src-tauri/windows/hooks.nsh).
+# (src-tauri/windows/hooks.nsh, src-tauri/src/icons.rs).
 name: Installer upgrade
 on:
   workflow_dispatch:
@@ -8,6 +8,7 @@ on:
     paths:
       - src-tauri/tauri.conf.json
       - src-tauri/windows/**
+      - src-tauri/src/icons.rs
       - test/windows/**
       - .github/workflows/installer-upgrade.yml
 permissions:
