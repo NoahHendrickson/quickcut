@@ -53,7 +53,7 @@ check('a loop: 24px with the pin, and nothing else in the bar moves', loop.thick
 await page.locator('#watchbar').screenshot({ path: `${SHOTS}/78-scrubber-loop.png` });
 await page.keyboard.press('t'); await page.waitForTimeout(700);
 const swapped = await look();
-check('loop to trim: the same section, now blue', swapped.trim[0] === 8 && swapped.shows === '0,0,1,0,1', JSON.stringify(swapped));
+check('loop to trim: the same section, now blue', swapped.trim.join() === '6,8' && swapped.shows === '0,0,1,0,1', JSON.stringify(swapped));
 await page.keyboard.press('Escape'); await page.waitForTimeout(700);
 check('and back to the loop', (await look()).shows === '0,1,0,1,0');
 let f = await film('x');
@@ -61,6 +61,7 @@ check('loop off: it morphs back over half a second', f.ms > 200 && f.ms < 600 &&
 const { trim: _, ...plain } = await look(), { trim: __, ...before } = rest;
 check('the same thin line as before', JSON.stringify(plain) === JSON.stringify(before), JSON.stringify(plain));
 
+await at(8);
 f = await film('t');
 const trim = await look();
 check('a trim starts at the beginning and ends at the playhead', trim.trim.join() === '0,8' && trim.thick === 24 && trim.shows === '0,0,1,0,1' && trim.still === rest.still, JSON.stringify(trim));
