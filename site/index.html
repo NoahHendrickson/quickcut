@@ -138,7 +138,7 @@ h1 {
 .fine { color: var(--text-3); font-size: 14px; line-height: 21.7px; font-variant-numeric: tabular-nums; }
 .fine a { color: var(--text-2); }
 
-/* The gradient panel the app sits on in the hero and the playback section. The editing sections show the window on its own. */
+/* The gradient panel the app sits on in the hero. The sections below show the window on its own. */
 .stage {
   position: relative;
   display: grid;
@@ -278,7 +278,6 @@ footer p a { color: var(--text-2); }
   .hero .window { position: relative; width: calc(700 / 845 * 100%); max-width: none; left: 1.83%; top: -4.6%; }
 
   .feature { padding-top: 120px; }
-  .feature .stage { padding: calc(56 / 1512 * 100vw); }
   h2 { font-size: 40px; letter-spacing: -1px; }
   .feature p, .install li { font-size: 18px; }
   .more { padding-top: 120px; gap: 120px; }
@@ -315,15 +314,13 @@ footer p a { color: var(--text-2); }
       <p>Step frame by frame with <span class="kbd">←</span> <span class="kbd">→</span>, or change playback speed from 0.1× to 16×. Scroll on the video to zoom in.</p>
       <p class="fine">This clip: 2560 × 1440 at 120 fps.</p>
     </div>
-    <div class="stage">
-      <div class="window">
-        <div class="titlebar"><img class="mark" src="img/clipster-mark-12.svg" alt="" width="12" height="12"><span>Destiny 2 2026.09.24 - 18.05.36.04.DVR_edit.mp4 · 1440p · 120 fps · AV1 — Clipster</span><img class="ctl" src="img/win-min.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-max.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-close.svg" alt="" width="23" height="16"></div>
-        <video class="clip" data-play muted loop playsinline preload="none" poster="video/clip-poster.webp" width="2560" height="1440" aria-label="Seven seconds of Destiny 2 gameplay playing in Clipster at 2560 by 1440 and 120 frames per second.">
-          <source src="video/clip-av1.mp4" type='video/mp4; codecs="av01.0.13M.08"'>
-          <source src="video/clip-h264.mp4" type='video/mp4; codecs="avc1.640034"'>
-        </video>
-        <img src="img/controls-2640.webp" width="2640" height="161" alt="" loading="lazy" decoding="async">
-      </div>
+    <div class="window">
+      <div class="titlebar"><img class="mark" src="img/clipster-mark-12.svg" alt="" width="12" height="12"><span>Destiny 2 2026.09.24 - 18.05.36.04.DVR_edit.mp4 · 1440p · 120 fps · AV1 — Clipster</span><img class="ctl" src="img/win-min.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-max.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-close.svg" alt="" width="23" height="16"></div>
+      <video class="clip" data-play muted loop playsinline preload="none" poster="video/clip-poster.webp" width="2560" height="1440" aria-label="Seven seconds of Destiny 2 gameplay playing in Clipster at 2560 by 1440 and 120 frames per second.">
+        <source src="video/clip-av1.mp4" type='video/mp4; codecs="av01.0.13M.08"'>
+        <source src="video/clip-h264.mp4" type='video/mp4; codecs="avc1.640034"'>
+      </video>
+      <img src="img/controls-2640.webp" width="2640" height="161" alt="" loading="lazy" decoding="async">
     </div>
   </section>
 
