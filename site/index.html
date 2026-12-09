@@ -98,6 +98,7 @@ h1 {
   border: 1px solid var(--accent-border);
   box-shadow: var(--halo);
   background: linear-gradient(270deg, var(--yellow) 6.43%, #f57b47 19.11%, #f96ac0 52.09%, #8c60fe 79.75%, var(--accent) 104.22%);
+  background-origin: border-box; /* the gradient runs under the border, so the white border sits on the colour beside it, as in Figma */
   color: var(--text);
   font-weight: 500;
   font-size: 16px;
@@ -124,6 +125,7 @@ h1 {
   box-shadow: 0 0 12px rgba(0, 0, 0, 0.6);
   overflow: hidden;
   background: linear-gradient(265.03deg, var(--yellow) 9.73%, #f9855f 14.89%, #f96ac0 49.14%, #655cf4 79.64%, var(--accent) 101.58%);
+  background-origin: border-box; /* the gradient runs under the border, so the white border sits on the colour beside it, as in Figma */
 }
 .window {
   width: 100%;
