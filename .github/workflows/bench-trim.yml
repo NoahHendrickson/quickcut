@@ -1,0 +1,45 @@
+# THROWAWAY: times trim saves on a Windows runner (scripts/bench-trim.mjs). Lives only on
+# the bench/trim-speed-windows branch; never merge it.
+name: Bench trim speed (Windows)
+on:
+  push:
+    branches: [bench/trim-speed-windows]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: The app's own ffmpeg (same URL and SHA-256 as src-tauri/src/main.rs)
+        shell: pwsh
+        run: |
+          $url = (Select-String -Path src-tauri/src/main.rs -Pattern 'const FFMPEG_URL: &str = "(.*)"').Matches[0].Groups[1].Value
+          $sha = (Select-String -Path src-tauri/src/main.rs -Pattern 'const FFMPEG_SHA256: &str = "(.*)"').Matches[0].Groups[1].Value
+          Invoke-WebRequest $url -OutFile ffmpeg.zip
+          if ((Get-FileHash ffmpeg.zip -Algorithm SHA256).Hash -ne $sha.ToUpper()) { throw "ffmpeg checksum mismatch" }
+          Expand-Archive ffmpeg.zip -DestinationPath ff
+          $exe = (Get-ChildItem ff -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName
+          "FFMPEG=$exe" | Out-File -Append $env:GITHUB_ENV
+          & $exe -hide_banner -encoders | Select-String "_mf|264|265"
+          Get-CimInstance Win32_Processor | Format-List Name, NumberOfCores, NumberOfLogicalProcessors
+          Get-PSDrive -PSProvider FileSystem
+      - name: Benchmark
+        shell: pwsh
+        run: |
+          node scripts/bench-trim.mjs --ffmpeg $env:FFMPEG --dir "$env:RUNNER_TEMP\bench" --reps 5 --json results.json | Tee-Object results.md
+          Get-Content results.md | Out-File -Append $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: bench-trim-windows
+          path: |
+            results.md
+            results.json
