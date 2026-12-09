@@ -48,6 +48,15 @@ node test/run-ui.mjs flow     # just one of them: test/ui-flow.mjs
 
 The UI scripts (`test/ui-*.mjs`) share `test/harness.mjs`: the real frontend with a mock Tauri bridge that runs real ffmpeg, served under the app's Content-Security-Policy (from `tauri.conf.json`). A script fails if a step times out, a `check` fails, or the page logs an error, which includes anything the policy blocks. They write their screenshots to `/tmp/qc-demo/shots`.
 
+### How fast a trim saves
+
+```sh
+node scripts/bench-trim.mjs                  # uses ffmpeg on PATH
+node scripts/bench-trim.mjs --ffmpeg "%LOCALAPPDATA%\com.quickcut.app\ffmpeg\ffmpeg.exe"   # the app's own ffmpeg on Windows
+```
+
+It makes test clips (1080p60 H.264, 4K30 H.264 and 4K60 HEVC, 1 and 10 minutes long; about 10 GB in your temp folder, or `--dir`), times a quick-trim save with the app's own command lines from `src/ffargs.js`, and times the same trim re-encoded to H.264 with each encoder that works on the machine, for comparison with editors that re-encode. Its options are listed at the top of the script.
+
 ### Building on macOS for Windows
 
 ```sh
