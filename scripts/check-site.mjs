@@ -14,7 +14,7 @@ let failed = 0;
 const fail = (msg) => { console.log(`FAIL  ${msg}`); failed++; };
 
 const refs = new Set();
-for (const [, attr, value] of html.matchAll(/\b(src|href|srcset)="([^"]+)"/g)) {
+for (const [, attr, value] of html.matchAll(/\b(src|href|srcset|poster)="([^"]+)"/g)) {
   const urls = attr === 'srcset' ? value.split(',').map((s) => s.trim().split(/\s+/)[0]) : [value];
   for (const u of urls) refs.add(u);
 }
@@ -26,9 +26,9 @@ for (const u of refs) {
   if (!fs.existsSync(path.join(site, u.split(/[?#]/)[0]))) fail(`missing file: ${u}`);
 }
 // Only links may leave the site: no scripts, styles, fonts or images from elsewhere
-for (const [, tag] of html.matchAll(/<((?:script|img|source|link)\b[^>]*)>/g)) {
+for (const [, tag] of html.matchAll(/<((?:script|img|source|link|video)\b[^>]*)>/g)) {
   const isLink = /^link\b/.test(tag) && /rel="(canonical)"/.test(tag);
-  if (!isLink && /(src|href|srcset)="https?:/.test(tag)) fail(`loads from another site: <${tag}>`);
+  if (!isLink && /(src|href|srcset|poster)="https?:/.test(tag)) fail(`loads from another site: <${tag}>`);
 }
 const downloads = [...html.matchAll(/href="([^"]*\.exe)"/g)].map((m) => m[1]);
 if (!downloads.length) fail('no download button');
