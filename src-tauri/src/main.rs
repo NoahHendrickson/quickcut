@@ -12,7 +12,8 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::collections::HashSet;
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -223,10 +224,15 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + '
 // Commands
 // ---------------------------------------------------------------------------
 
-/// A video passed on the command line ("Open with Clipster", drag onto the exe).
+/// A video passed on the command line ("Open with Clipster", drag onto the exe). Always
+/// a full path: a relative one starting with "-" would reach ffmpeg as an option.
 #[tauri::command]
 fn startup_file() -> Option<String> {
-    std::env::args().skip(1).find(|a| Path::new(a).is_file())
+    std::env::args()
+        .skip(1)
+        .find(|a| Path::new(a).is_file())
+        .and_then(|a| std::path::absolute(a).ok())
+        .map(|p| p.to_string_lossy().to_string())
 }
 
 #[tauri::command]
@@ -481,18 +487,31 @@ async fn filmstrip(path: String, start: Option<f64>, duration: f64, count: u32, 
             );
             c.args(["-an", "-vf", &vf]);
         } else {
-            let mut graph = String::new();
-            let mut stack = String::new();
-            for i in 0..count {
-                let t = start + (i as f64 + 0.5) * duration / count as f64;
-                c.args(["-ss", &format!("{t:.3}"), "-noaccurate_seek", "-i"]).arg(&path);
-                graph.push_str(&format!(
-                    "[{i}:V:0]trim=end_frame=1,setpts=0,scale=-2:{height}:flags=fast_bilinear,setsar=1[t{i}];"
-                ));
-                stack.push_str(&format!("[t{i}]"));
+            let times: Vec<f64> = (0..count).map(|i| start + (i as f64 + 0.5) * duration / count as f64).collect();
+            let mut pieces = vec![];
+            let made = write_cached(&out, |part| {
+                for chunk in times.chunks(STRIP_CHUNK) {
+                    let piece = part_path(&out.with_extension("nut"));
+                    pieces.push(piece.clone());
+                    strip_piece(&path, chunk, height, &piece)?;
+                }
+                let mut c = tool("ffmpeg");
+                c.args(["-v", "error", "-y"]);
+                let mut stack = String::new();
+                for (i, piece) in pieces.iter().enumerate() {
+                    c.arg("-i").arg(piece);
+                    stack.push_str(&format!("[{i}:v]"));
+                }
+                let join = if pieces.len() > 1 { format!("hstack=inputs={},", pieces.len()) } else { String::new() };
+                c.args(["-filter_complex", &format!("{stack}{join}scale=out_range=full,format=yuvj420p")]);
+                c.args(["-frames:v", "1", "-update", "1", "-q:v", "5"]).arg(part);
+                run_capture(c).map(|_| ())
+            });
+            for piece in &pieces {
+                let _ = std::fs::remove_file(piece);
             }
-            graph.push_str(&format!("{stack}hstack=inputs={count},scale=out_range=full,format=yuvj420p"));
-            c.args(["-filter_complex", &graph]);
+            made?;
+            return Ok(out.to_string_lossy().to_string());
         }
         c.args(["-frames:v", "1", "-update", "1", "-q:v", "5"]);
         write_cached(&out, |part| {
@@ -502,6 +521,49 @@ async fn filmstrip(path: String, start: Option<f64>, duration: f64, count: u32, 
         Ok(out.to_string_lossy().to_string())
     })
     .await
+}
+
+/// How many thumbnails of a long-range filmstrip are taken in one ffmpeg run. Each one is
+/// its own input with its own decoder, and all 49 of a 16:9 strip at once took 8.7 GB on
+/// a 4K HEVC video (3 GB on 1080p H.264). Eight at a time stays under 300 MB.
+const STRIP_CHUNK: usize = 8;
+
+/// One piece of a long-range filmstrip: a thumbnail per time in `times` (one fast seek
+/// each), side by side, as one uncompressed frame in `piece`. The pieces are joined into
+/// the strip afterwards, so the result is the same as taking them all in one run.
+fn strip_piece(path: &str, times: &[f64], height: u32, piece: &Path) -> CmdResult<()> {
+    // Each decoder needs one frame and a fast seek lands on a keyframe, so one thread and
+    // keyframes only are enough (and far smaller). A video whose seek point has no keyframe
+    // flag then gives nothing: that piece is taken again, decoding every frame.
+    for keyframes_only in [true, false] {
+        let mut c = tool("ffmpeg");
+        c.args(["-v", "error", "-y", "-progress", "pipe:1", "-nostats"]);
+        let mut graph = String::new();
+        let mut stack = String::new();
+        for (i, t) in times.iter().enumerate() {
+            c.args(["-threads", "1"]);
+            if keyframes_only {
+                c.args(["-skip_frame", "nokey"]);
+            }
+            c.args(["-ss", &format!("{t:.3}"), "-noaccurate_seek", "-i"]).arg(path);
+            graph.push_str(&format!(
+                "[{i}:V:0]trim=end_frame=1,setpts=0,scale=-2:{height}:flags=fast_bilinear,setsar=1[t{i}];"
+            ));
+            stack.push_str(&format!("[t{i}]"));
+        }
+        if times.len() > 1 {
+            graph.push_str(&format!("{stack}hstack=inputs={}", times.len()));
+        } else {
+            graph.push_str(&format!("{stack}null"));
+        }
+        c.args(["-filter_complex", &graph, "-frames:v", "1", "-c:v", "rawvideo", "-f", "nut"]).arg(piece);
+        match run_capture(c) {
+            Ok(progress) if progress.lines().any(|l| l.trim() == "frame=1") => return Ok(()),
+            Err(e) if !keyframes_only => return Err(e),
+            _ => {}
+        }
+    }
+    Err("no thumbnail frame".into())
 }
 
 /// Audio waveform of the whole video (all tracks mixed) as a transparent PNG,
@@ -543,9 +605,25 @@ async fn waveform(path: String, tracks: u32, width: u32, height: u32) -> CmdResu
     .await
 }
 
+/// The files the app has said it will write (`output_path`, `temp_output_path`): the
+/// only ones outside the preview cache that `remove_file` may delete.
+static WRITTEN: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Mutex::default);
+
+fn will_write(p: PathBuf) -> String {
+    let s = p.to_string_lossy().to_string();
+    WRITTEN.lock().unwrap().insert(p);
+    s
+}
+
+/// Delete what a cancelled or failed job left behind: a file the app was writing, or a
+/// preview file. Never anything else, whatever the page asks for.
 #[tauri::command]
 fn remove_file(path: String) {
-    let _ = std::fs::remove_file(path);
+    let p = PathBuf::from(path);
+    let in_cache = cache_dir().is_ok_and(|dir| p.parent() == Some(dir.as_path()));
+    if in_cache || WRITTEN.lock().unwrap().remove(&p) {
+        let _ = std::fs::remove_file(p);
+    }
 }
 
 fn has_ext(p: &Path, exts: &[&str]) -> bool {
@@ -661,7 +739,9 @@ async fn thumbnail(path: String, height: u32) -> CmdResult<(String, f64)> {
         let vf = format!("scale=-2:{height}:flags=bilinear,setsar=1,scale=out_range=full,format=yuvj420p");
         for t in [at, 0.0] {
             let mut c = tool("ffmpeg");
-            c.args(["-v", "error", "-y", "-ss", &format!("{t:.3}"), "-noaccurate_seek", "-i"]).arg(&path);
+            // One decoder thread: there is one frame to decode, and each extra thread holds
+            // frames of its own (a 4K HEVC poster took 436 MB with the default, 12 MB with one).
+            c.args(["-v", "error", "-y", "-threads", "1", "-ss", &format!("{t:.3}"), "-noaccurate_seek", "-i"]).arg(&path);
             c.args(["-an", "-vf", &vf, "-frames:v", "1", "-update", "1", "-q:v", "4"]);
             let made = write_cached(&out, |part| {
                 c.arg(part);
@@ -709,7 +789,7 @@ fn output_path(src: String, ext: String, name: String, dir: Option<String>) -> C
     if stem.is_empty() {
         stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("clip").to_string() + "_edit";
     }
-    Ok(unique(&dir, &stem, &ext).to_string_lossy().to_string())
+    Ok(will_write(unique(&dir, &stem, &ext)))
 }
 
 /// Temporary file next to the original, used when replacing it. The original is
@@ -719,7 +799,7 @@ fn temp_output_path(src: String, ext: String) -> CmdResult<String> {
     let src = Path::new(&src);
     let dir = src.parent().ok_or("bad path")?;
     let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("clip");
-    Ok(unique(dir, &format!("{stem}.quickcut-tmp"), &ext).to_string_lossy().to_string())
+    Ok(will_write(unique(dir, &format!("{stem}.quickcut-tmp"), &ext)))
 }
 
 /// Swap a finished export in for the original: the original goes to the Recycle
@@ -760,8 +840,17 @@ async fn replace_original(original: String, temp: String) -> CmdResult<String> {
     .await
 }
 
+/// A path that can go into a quoted command line argument for Explorer. (Windows file
+/// names can't hold a quote, so only a made-up path is refused.)
+fn quotable(path: &str) -> bool {
+    !path.contains('"')
+}
+
 #[tauri::command]
 fn reveal(path: String) {
+    if !quotable(&path) {
+        return;
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -779,8 +868,14 @@ fn reveal(path: String) {
     }
 }
 
+/// Play a saved video in the default player. Only videos: opening any other file this
+/// way would run it if it were a program.
 #[tauri::command]
 fn open_external(path: String) {
+    let p = Path::new(&path);
+    if !quotable(&path) || !p.is_file() || !has_ext(p, VIDEO_EXTS) {
+        return;
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -1099,6 +1194,38 @@ mod tests {
         assert_eq!(std::fs::read(&src).unwrap(), b"original");
     }
 
+    #[test]
+    fn remove_file_only_takes_what_the_app_writes() {
+        let dir = fresh_dir("qc-remove-test");
+        let src = dir.join("clip.mp4");
+        std::fs::write(&src, b"original").unwrap();
+        let src_s = src.to_string_lossy().to_string();
+
+        // Not something the app is writing: stays, whatever the page asks.
+        remove_file(src_s.clone());
+        assert!(src.exists());
+
+        let out = output_path(src_s.clone(), "mp4".into(), "cut".into(), None).unwrap();
+        std::fs::write(&out, b"half written").unwrap();
+        remove_file(out.clone());
+        assert!(!Path::new(&out).exists());
+        // Only once: the same name can't be used to delete a file that takes its place later.
+        std::fs::write(&out, b"someone else's").unwrap();
+        remove_file(out.clone());
+        assert!(Path::new(&out).exists());
+
+        let tmp = temp_output_path(src_s, "mp4".into()).unwrap();
+        std::fs::write(&tmp, b"x").unwrap();
+        remove_file(tmp.clone());
+        assert!(!Path::new(&tmp).exists());
+
+        let preview = cache_dir().unwrap().join("qc-remove-test.part.mp4");
+        std::fs::write(&preview, b"x").unwrap();
+        remove_file(preview.to_string_lossy().to_string());
+        assert!(!preview.exists());
+        assert_eq!(std::fs::read(&src).unwrap(), b"original");
+    }
+
     fn fresh_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(name);
         let _ = std::fs::remove_dir_all(&dir);
@@ -1161,6 +1288,47 @@ mod tests {
         assert!(cache_hit(&out) && !cache_hit(&dir.join("missing.jpg")));
     }
 
+    /// The whole-video filmstrip is taken a few thumbnails at a time: it must come out the
+    /// same as taking every thumbnail in one ffmpeg run, as it was done before.
+    #[test]
+    fn filmstrip_in_pieces_matches_one_run() {
+        let dir = fresh_dir("qc-strip-test");
+        let src = dir.join("long.mp4");
+        let mut c = tool("ffmpeg");
+        c.args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=45"])
+            .args(["-c:v", "libx264", "-preset", "ultrafast", "-g", "45", "-bf", "2"])
+            .arg(&src);
+        run_capture(c).expect("ffmpeg makes the test video");
+        let path = src.to_string_lossy().to_string();
+
+        for count in [24, 49, 9] {
+            let got = tauri::async_runtime::block_on(filmstrip(path.clone(), None, 45.0, count, 112)).unwrap();
+
+            let want = dir.join(format!("one-run-{count}.jpg"));
+            let mut c = tool("ffmpeg");
+            c.args(["-v", "error", "-y"]);
+            let (mut graph, mut stack) = (String::new(), String::new());
+            for i in 0..count {
+                let t = (i as f64 + 0.5) * 45.0 / count as f64;
+                c.args(["-ss", &format!("{t:.3}"), "-noaccurate_seek", "-i"]).arg(&src);
+                graph.push_str(&format!("[{i}:V:0]trim=end_frame=1,setpts=0,scale=-2:112:flags=fast_bilinear,setsar=1[t{i}];"));
+                stack.push_str(&format!("[t{i}]"));
+            }
+            graph.push_str(&format!("{stack}hstack=inputs={count},scale=out_range=full,format=yuvj420p"));
+            c.args(["-filter_complex", &graph, "-frames:v", "1", "-update", "1", "-q:v", "5"]).arg(&want);
+            run_capture(c).unwrap();
+
+            assert!(std::fs::read(&got).unwrap() == std::fs::read(&want).unwrap(), "{count} thumbnails");
+            let _ = std::fs::remove_file(&got);
+        }
+        let leftovers: Vec<_> = std::fs::read_dir(cache_dir().unwrap())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".nut"))
+            .collect();
+        assert!(leftovers.is_empty(), "the pieces are removed");
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_job_only_ends_its_own_wait() {
@@ -1187,4 +1355,3 @@ mod tests {
         assert!(matches!(poll_job(&slot, 3), Some(JobEnd::Stopped)));
     }
 }
-

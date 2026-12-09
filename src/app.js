@@ -619,9 +619,28 @@ function tick() {
     $('#time-current').textContent = fmt(t);
     $('#tl-playhead').style.left = `${tToX(t)}px`;
   }
+  // Every frame while something moves; asleep once nothing has for a second, so an idle
+  // window costs no CPU. Anything that can change what this draws wakes it (wakeTick).
+  if (S.path && (!video.paused || S.holding || video.seeking)) tickActive = performance.now();
+  if (performance.now() - tickActive < 1000) requestAnimationFrame(tick);
+  else tickRunning = false;
+}
+var tickRunning = false; // var: syncAll() may wake it before this line has run
+var tickActive = 0;
+function wakeTick() {
+  tickActive = performance.now();
+  if (tickRunning) return;
+  tickRunning = true;
   requestAnimationFrame(tick);
 }
-requestAnimationFrame(tick);
+for (const e of ['play', 'pause', 'playing', 'seeking', 'seeked', 'timeupdate', 'loadedmetadata', 'loadeddata', 'ratechange', 'emptied']) {
+  video.addEventListener(e, wakeTick);
+}
+for (const e of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'keyup', 'dragover', 'drop']) {
+  document.addEventListener(e, wakeTick, { capture: true, passive: true });
+}
+window.addEventListener('resize', wakeTick);
+wakeTick();
 
 /** Sliders (.range-track): the fill runs up to the knob. */
 const fillSlider = (el) => el.parentElement.style.setProperty('--p', (el.value - el.min) / (el.max - el.min));
@@ -1241,6 +1260,7 @@ function addSlowAtPlayhead() {
 
 // ---------------------------------------------------------------------------
 function syncAll() {
+  wakeTick();
   const has = !!S.path;
   document.body.classList.toggle('empty', !has);
   document.body.classList.toggle('mode-watch', S.mode === 'watch');
