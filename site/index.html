@@ -140,6 +140,15 @@ header .wrap { display: flex; align-items: center; justify-content: space-betwee
 .cta { margin-top: 32px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .cta .fine { color: var(--text-3); font-size: 14px; font-variant-numeric: tabular-nums; }
 .cta .fine a { color: var(--text-2); }
+/* Wide screens: the words on the left, the app on the right */
+@media (min-width: 1000px) {
+  .hero { text-align: left; padding-top: 96px; }
+  .hero .wrap { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 7fr); gap: 56px; align-items: center; }
+  .hero h1 { font-size: clamp(40px, 4.2vw, 52px); margin: 0; }
+  .hero .lede { margin: 20px 0 0; font-size: 19px; }
+  .hero .cta { align-items: flex-start; }
+  .hero .window { margin-top: 0; }
+}
 
 /* A window around each screenshot, like the app on Windows */
 .window {
@@ -164,7 +173,7 @@ header .wrap { display: flex; align-items: center; justify-content: space-betwee
 .titlebar img { width: 16px; height: 16px; margin-right: 8px; flex: none; }
 .titlebar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .titlebar svg { width: 46px; height: 32px; flex: none; color: var(--text-2); }
-.window img { width: 100%; }
+.window > img, .window picture img { width: 100%; }
 .window picture { display: block; }
 @media (max-width: 560px) {
   .window { border-radius: 8px; }
@@ -276,15 +285,17 @@ footer .links a { text-decoration: none; }
 <main>
   <section class="hero">
     <div class="wrap">
-      <h1>A light video player that makes trimming easy</h1>
-      <p class="lede">Clipster plays your videos at their native resolution, and trims them in two drags without touching the quality. Free for Windows.</p>
-      <div class="cta">
-        <a class="btn primary big" href="https://github.com/NoahHendrickson/quickcut/releases/latest/download/Clipster-Setup.exe"><svg><use href="#i-windows"/></svg>Download for Windows</a>
-        <span class="fine">Free · Windows 10 and 11, 64-bit · 2.6 MB · <a href="https://github.com/NoahHendrickson/quickcut/releases/latest">What's new</a></span>
+      <div class="hero-text">
+        <h1>A light video player that makes trimming easy</h1>
+        <p class="lede">Clipster plays your videos at their native resolution, and trims them in two drags without touching the quality. Free for Windows.</p>
+        <div class="cta">
+          <a class="btn primary big" href="https://github.com/NoahHendrickson/quickcut/releases/latest/download/Clipster-Setup.exe"><svg><use href="#i-windows"/></svg>Download for Windows</a>
+          <span class="fine">Free · Windows 10 and 11, 64-bit · 2.6 MB · <a href="https://github.com/NoahHendrickson/quickcut/releases/latest">What's new</a></span>
+        </div>
       </div>
       <div class="window">
         <div class="titlebar"><img src="favicon.svg" alt=""><span>Market run.mp4 · 720p · 24 fps · H.264 — Clipster</span><svg aria-hidden="true"><use href="#i-min"/></svg><svg aria-hidden="true"><use href="#i-max"/></svg><svg aria-hidden="true"><use href="#i-close"/></svg></div>
-        <img src="img/watch-1320.webp" srcset="img/watch-1320.webp 1320w, img/watch-2640.webp 2640w" sizes="(min-width: 1184px) 1120px, (min-width: 640px) calc(100vw - 64px), calc(100vw - 32px)" width="2640" height="1644" alt="Clipster playing a video, with one bar of controls below it: play, skip, volume, the seek bar, Loop, speed, Edit, Split and Trim." fetchpriority="high">
+        <img src="img/watch-1320.webp" srcset="img/watch-1320.webp 1320w, img/watch-2640.webp 2640w" sizes="(min-width: 1184px) 600px, (min-width: 1000px) calc((100vw - 64px) * 0.54), (min-width: 640px) calc(100vw - 64px), calc(100vw - 32px)" width="2640" height="1644" alt="Clipster playing a video, with one bar of controls below it: play, skip, volume, the seek bar, Loop, speed, Edit, Split and Trim." fetchpriority="high">
       </div>
     </div>
   </section>
