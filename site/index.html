@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Clipster: a light video player for Windows that makes trimming easy</title>
-<meta name="description" content="Clipster is a free, lightweight video player for Windows. It plays your videos at their native resolution and makes trimming and small edits easy. Trims are lossless.">
+<meta name="description" content="Clipster plays your videos at their native resolution with useful playback options and a trim feature that saves your new clips 2x faster than other clip editors. Free for Windows.">
 <link rel="canonical" href="https://noahhendrickson.github.io/quickcut/">
 <meta name="theme-color" content="#1f1f1f">
 <meta name="color-scheme" content="dark">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Clipster">
 <meta property="og:title" content="Clipster: a light video player for Windows that makes trimming easy">
-<meta property="og:description" content="Plays your videos at their native resolution. Trim in two drags, losslessly. Free for Windows 10 and 11.">
+<meta property="og:description" content="Clipster plays your videos at their native resolution with useful playback options and a trim feature that saves your new clips 2x faster than other clip editors.">
 <meta property="og:url" content="https://noahhendrickson.github.io/quickcut/">
 <meta property="og:image" content="https://noahhendrickson.github.io/quickcut/img/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -29,31 +29,20 @@
   font-display: swap;
 }
 
-/* Clipster's own tokens (src/style.css), with a darker page behind the app's charcoal */
+/* The owner's design in Figma: QuickCut UI kit, Website page, "MacBook Pro 14 - 1" (1512 x 982) */
 :root {
   --page: #1f1f1f;
   --canvas: #2b2b2b;
-  --surface: #343434;
-  --face: #444;
-  --face-hover: #4d4d4d;
-  --face-pressed: #5b5b5b;
-  --hairline: rgba(255, 255, 255, 0.08);
-  --line: rgba(255, 255, 255, 0.12);
   --text: #fff;
   --text-2: rgba(255, 255, 255, 0.68);
   --text-3: rgba(255, 255, 255, 0.45);
   --accent: #2a86ff;
-  --accent-hover: #4796ff;
-  --accent-pressed: #6aaaff;
   --accent-border: rgba(255, 255, 255, 0.32);
   --yellow: #f5b13d;
-  --radius: 6px;
   --halo: 0 0 1px 1px rgba(0, 0, 0, 0.32);
   --sans: "Cinnabar Interface", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --gutter: 16px;
   color-scheme: dark;
 }
-@media (min-width: 640px) { :root { --gutter: 32px; } }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -61,368 +50,158 @@ body {
   margin: 0;
   background: var(--page);
   color: var(--text);
-  font: 400 17px/1.55 var(--sans);
+  font-family: var(--sans);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
-  text-rendering: optimizeLegibility;
 }
-img { display: block; max-width: 100%; height: auto; }
+img { display: block; }
+p, h1 { margin: 0; }
 a { color: inherit; }
-h1, h2, h3, p { margin: 0; }
-.wrap {
-  width: 100%;
-  max-width: calc(1120px + 2 * var(--gutter));
-  margin: 0 auto;
-  padding-left: max(var(--gutter), env(safe-area-inset-left));
-  padding-right: max(var(--gutter), env(safe-area-inset-right));
+a:focus-visible { outline: 2px solid #6fb1ff; outline-offset: 2px; }
+
+/* Phones and narrow windows: the words, then the app below them */
+main {
+  display: grid;
+  gap: 40px;
+  padding: max(40px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left));
 }
 
-/* Buttons: the app's raised faces with a hairline and a 1px dark halo; flat when pressed */
-.btn {
+.intro { display: flex; flex-direction: column; gap: 24px; align-items: flex-start; max-width: 491px; }
+
+.lockup { display: flex; align-items: center; gap: 5.6px; text-decoration: none; }
+.lockup img { width: 32px; height: 32px; }
+.lockup span { font-weight: 500; font-size: 20.8px; line-height: 21.84px; letter-spacing: -0.52px; white-space: nowrap; }
+
+h1 {
+  font-weight: 500;
+  font-size: 40px;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.lede {
+  color: var(--text-2);
+  font-size: 17px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.cta { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.download {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 36px;
-  padding: 0 14px;
-  border-radius: var(--radius);
-  border: 1px solid var(--hairline);
+  height: 48px;
+  padding: 0 22px;
+  border-radius: 8px;
+  border: 1px solid var(--accent-border);
   box-shadow: var(--halo);
-  background: var(--face);
+  background: linear-gradient(270deg, var(--yellow) 6.43%, #f57b47 19.11%, #f96ac0 52.09%, #8c60fe 79.75%, var(--accent) 104.22%);
   color: var(--text);
-  font: 500 14px/1 var(--sans);
+  font-weight: 500;
+  font-size: 16px;
+  line-height: 16px;
   text-decoration: none;
   white-space: nowrap;
-  transition: background-color 120ms ease-out;
   -webkit-user-select: none;
   user-select: none;
+  transition: filter 120ms ease-out;
 }
-.btn svg { width: 16px; height: 16px; flex: none; }
-.btn.primary { background: var(--accent); border-color: var(--accent-border); }
-.btn.big { height: 48px; padding: 0 22px; font-size: 16px; border-radius: 8px; }
-.btn.big svg { width: 18px; height: 18px; }
-@media (hover: hover) {
-  .btn:hover { background: var(--face-hover); }
-  .btn.primary:hover { background: var(--accent-hover); }
-}
-.btn:active { background: var(--face-pressed); }
-.btn.primary:active { background: var(--accent-pressed); }
-.btn:focus-visible, a:focus-visible { outline: 2px solid #6fb1ff; outline-offset: 2px; }
+.download img { width: 18px; height: 18px; flex: none; }
+@media (hover: hover) { .download:hover { filter: brightness(1.08); } }
+.download:active { filter: brightness(0.94); }
+.fine { color: var(--text-3); font-size: 14px; line-height: 21.7px; font-variant-numeric: tabular-nums; }
 
-/* Header */
-header { padding-top: 20px; }
-header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.logo { display: block; flex: none; }
-.logo img { height: 30px; width: auto; }
-.nav { display: flex; align-items: center; gap: 8px; }
-.nav .gh { color: var(--text-2); text-decoration: none; font-size: 14px; padding: 8px; }
-@media (hover: hover) { .nav .gh:hover { color: var(--text); } }
-@media (max-width: 420px) { .nav .gh { display: none; } }
-
-/* Hero */
-.hero { text-align: center; padding-top: 72px; }
-.hero h1 {
-  font-size: clamp(36px, 7vw, 60px);
-  line-height: 1.05;
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  max-width: 13em;
-  margin: 0 auto;
-  text-wrap: balance;
+/* The gradient panel with the app window on it */
+.stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 40px 16px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-radius: 8px;
+  box-shadow: 0 0 12px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+  background: linear-gradient(265.03deg, var(--yellow) 9.73%, #f9855f 14.89%, #f96ac0 49.14%, #655cf4 79.64%, var(--accent) 101.58%);
 }
-.hero .lede {
-  color: var(--text-2);
-  font-size: clamp(17px, 2.2vw, 20px);
-  max-width: 34em;
-  margin: 20px auto 0;
-  text-wrap: pretty;
-}
-.cta { margin-top: 32px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.cta .fine { color: var(--text-3); font-size: 14px; font-variant-numeric: tabular-nums; }
-.cta .fine a { color: var(--text-2); }
-/* Wide screens: the words on the left, the app on the right */
-@media (min-width: 1000px) {
-  .hero { text-align: left; padding-top: 96px; }
-  .hero .wrap { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 7fr); gap: 56px; align-items: center; }
-  .hero h1 { font-size: clamp(40px, 4.2vw, 52px); margin: 0; }
-  .hero .lede { margin: 20px 0 0; font-size: 19px; }
-  .hero .cta { align-items: flex-start; }
-  .hero .window { margin-top: 0; }
-}
-
-/* A window around each screenshot, like the app on Windows */
 .window {
-  border-radius: 10px;
+  width: 100%;
+  max-width: 700px;
+  border-radius: 8px;
   overflow: hidden;
   background: var(--canvas);
-  border: 1px solid var(--line);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 24px 64px rgba(0, 0, 0, 0.45);
+  border: 1.222px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 0 0 1.222px rgba(0, 0, 0, 0.5), 0 29.323px 78.194px rgba(0, 0, 0, 0.45);
 }
 .titlebar {
   display: flex;
   align-items: center;
-  height: 32px;
-  padding-left: 12px;
+  height: 20px;
+  padding-left: 14.661px;
   background: #202020;
+  border-bottom: 1.222px solid rgba(0, 0, 0, 0.4);
+}
+.titlebar .mark { width: 12px; height: 12px; margin-right: 4px; flex: none; }
+.titlebar span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--text-2);
-  font-size: 12px;
-  text-align: left;
-  line-height: 1;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.4);
+  font-size: 10px;
+  line-height: 14.661px;
 }
-.titlebar img { width: 16px; height: 16px; margin-right: 8px; flex: none; }
-.titlebar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.titlebar svg { width: 46px; height: 32px; flex: none; color: var(--text-2); }
-.window > img, .window picture img { width: 100%; }
-.window picture { display: block; }
-@media (max-width: 560px) {
-  .window { border-radius: 8px; }
-  .titlebar { height: 24px; font-size: 10px; padding-left: 8px; }
-  .titlebar img { width: 12px; height: 12px; margin-right: 6px; }
-  .titlebar svg { width: 32px; height: 24px; }
-  .window:has(picture) .titlebar { display: none; }
-}
-.hero .window { margin-top: 56px; }
+.titlebar .ctl { width: 23px; height: 16px; flex: none; }
+.window > img { width: 100%; height: auto; aspect-ratio: 1320 / 822; }
 
-/* Features */
-.features { padding-top: 88px; display: grid; gap: 80px; }
-@media (min-width: 640px) { .features { padding-top: 120px; gap: 112px; } }
-.feature .text { display: grid; gap: 12px 48px; margin-bottom: 32px; }
-@media (min-width: 860px) {
-  .feature .text { grid-template-columns: 5fr 7fr; align-items: start; }
-}
-.feature h2 {
-  font-size: clamp(26px, 4vw, 36px);
-  line-height: 1.12;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  text-wrap: balance;
-}
-.feature p { color: var(--text-2); text-wrap: pretty; }
-.feature p + p { margin-top: 12px; }
-.feature b { color: var(--text); font-weight: 500; }
-.kbd {
-  display: inline-block;
-  min-width: 1.6em;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--face);
-  border: 1px solid var(--hairline);
-  box-shadow: var(--halo);
-  color: var(--text);
-  font-size: 0.82em;
-  line-height: 1.4;
-  text-align: center;
-}
+.credit { color: var(--text-3); font-size: 12px; line-height: 18px; }
+.credit a { color: var(--text-2); }
 
-/* Facts */
-.facts {
-  margin-top: 128px;
-  display: grid;
-  grid-template-columns: 1fr;
-  border-top: 1px solid var(--line);
+/* Wide screens: the design itself. At 1512 x 982 every box sits where the Figma frame puts it;
+   wider or narrower windows scale the margins and the panel with the width. */
+@media (min-width: 1100px) {
+  main {
+    min-height: 100vh;
+    min-height: 100dvh;
+    grid-template-columns: minmax(0, 491px) calc(849 / 1512 * 100vw);
+    grid-template-rows: 1fr;
+    justify-content: space-between;
+    align-items: center;
+    gap: 17px;
+    padding: 23px calc(33 / 1512 * 100vw) 31px calc(122 / 1512 * 100vw);
+  }
+  .intro { position: relative; top: -49px; } /* the Figma column sits 49px above the middle */
+  h1 { font-size: 52px; line-height: 54.6px; letter-spacing: -1.3px; }
+  .lede { font-size: 19px; line-height: 29.45px; }
+  .stage { align-self: stretch; padding: 0; min-height: 600px; }
+  .window { position: relative; width: calc(700 / 845 * 100%); max-width: none; left: 1.83%; top: -4.6%; }
+  .credit { position: absolute; left: calc(122 / 1512 * 100vw); bottom: 31px; max-width: 491px; }
 }
-@media (min-width: 640px) { .facts { grid-template-columns: 1fr 1fr; } }
-@media (min-width: 1000px) { .facts { grid-template-columns: repeat(4, 1fr); } }
-.fact { padding: 24px 24px 24px 0; border-bottom: 1px solid var(--line); }
-.fact strong { display: block; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-.fact span { display: block; margin-top: 6px; color: var(--text-2); font-size: 15px; line-height: 1.5; }
-
-/* Install */
-.install { margin-top: 112px; display: grid; gap: 24px 48px; }
-@media (min-width: 860px) { .install { grid-template-columns: 5fr 7fr; } }
-.install h2 { font-size: clamp(26px, 4vw, 36px); line-height: 1.12; font-weight: 600; letter-spacing: -0.02em; }
-.install ol { margin: 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 16px; }
-.install li { counter-increment: step; display: grid; grid-template-columns: 28px 1fr; gap: 12px; color: var(--text-2); }
-.install li::before {
-  content: counter(step);
-  width: 28px; height: 28px; border-radius: 50%;
-  display: grid; place-items: center;
-  background: var(--surface); color: var(--text);
-  font-size: 14px; font-weight: 500; line-height: 1;
+@media (min-width: 1100px) and (max-width: 1279px) {
+  h1 { font-size: 40px; line-height: 1.05; letter-spacing: -1px; }
 }
-.install li b { color: var(--text); font-weight: 500; }
-
-/* Closing call */
-.closing { margin-top: 144px; text-align: center; }
-.closing img { width: 88px; height: 88px; margin: 0 auto; border-radius: 20px; }
-.closing h2 { margin-top: 24px; font-size: clamp(28px, 5vw, 44px); font-weight: 600; letter-spacing: -0.025em; line-height: 1.1; }
-
-footer {
-  margin-top: 120px;
-  padding: 32px 0 calc(40px + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line);
-  color: var(--text-3);
-  font-size: 13px;
-  line-height: 1.6;
-}
-footer .wrap { display: grid; gap: 8px; }
-footer a { color: var(--text-2); }
-footer .links { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 8px; font-size: 14px; }
-footer .links a { text-decoration: none; }
-@media (hover: hover) { footer .links a:hover { color: var(--text); } }
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 19h14"/></symbol>
-  <symbol id="i-windows" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.4v7.1H3zm8.5-1.25L21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zm8.5 0H21V21l-9.5-1.25z"/></symbol>
-  <symbol id="i-min" viewBox="0 0 46 32" fill="none" stroke="currentColor" stroke-width="1"><path d="M18 16.5h10"/></symbol>
-  <symbol id="i-max" viewBox="0 0 46 32" fill="none" stroke="currentColor" stroke-width="1"><rect x="18.5" y="11.5" width="9" height="9" rx="1"/></symbol>
-  <symbol id="i-close" viewBox="0 0 46 32" fill="none" stroke="currentColor" stroke-width="1"><path d="m18.5 11.5 9 9m0-9-9 9"/></symbol>
-</svg>
-
-<header>
-  <div class="wrap">
-    <a class="logo" href="./" aria-label="Clipster home"><img src="img/clipster-wordmark.svg" alt="Clipster" width="112" height="30"></a>
-    <nav class="nav">
-      <a class="gh" href="https://github.com/NoahHendrickson/quickcut">GitHub</a>
-      <a class="btn primary" href="https://github.com/NoahHendrickson/quickcut/releases/latest/download/Clipster-Setup.exe"><svg><use href="#i-download"/></svg>Download</a>
-    </nav>
-  </div>
-</header>
-
 <main>
-  <section class="hero">
-    <div class="wrap">
-      <div class="hero-text">
-        <h1>A light video player that makes trimming easy</h1>
-        <p class="lede">Clipster plays your videos at their native resolution, and trims them in two drags without touching the quality. Free for Windows.</p>
-        <div class="cta">
-          <a class="btn primary big" href="https://github.com/NoahHendrickson/quickcut/releases/latest/download/Clipster-Setup.exe"><svg><use href="#i-windows"/></svg>Download for Windows</a>
-          <span class="fine">Free · Windows 10 and 11, 64-bit · 2.6 MB · <a href="https://github.com/NoahHendrickson/quickcut/releases/latest">What's new</a></span>
-        </div>
-      </div>
-      <div class="window">
-        <div class="titlebar"><img src="favicon.svg" alt=""><span>Market run.mp4 · 720p · 24 fps · H.264 — Clipster</span><svg aria-hidden="true"><use href="#i-min"/></svg><svg aria-hidden="true"><use href="#i-max"/></svg><svg aria-hidden="true"><use href="#i-close"/></svg></div>
-        <img src="img/watch-1320.webp" srcset="img/watch-1320.webp 1320w, img/watch-2640.webp 2640w" sizes="(min-width: 1184px) 600px, (min-width: 1000px) calc((100vw - 64px) * 0.54), (min-width: 640px) calc(100vw - 64px), calc(100vw - 32px)" width="2640" height="1644" alt="Clipster playing a video, with one bar of controls below it: play, skip, volume, the seek bar, Loop, speed, Edit, Split and Trim." fetchpriority="high">
-      </div>
+  <div class="intro">
+    <a class="lockup" href="./" aria-label="Clipster home"><img src="img/clipster-mark.svg" alt="" width="32" height="32"><span>Clipster</span></a>
+    <h1>A light video player that makes trimming easy</h1>
+    <p class="lede">Clipster plays your videos at their native resolution with useful playback options and a trim feature that saves your new clips 2x faster than other clip editors.</p>
+    <div class="cta">
+      <a class="download" href="https://github.com/NoahHendrickson/quickcut/releases/latest/download/Clipster-Setup.exe"><img src="img/windows.svg" alt="" width="18" height="18">Download for Windows</a>
+      <p class="fine">Free · Windows 10 and 11, 64-bit · 2.6 MB</p>
     </div>
-  </section>
-
-  <div class="wrap features">
-    <section class="feature">
-      <div class="text">
-        <h2>Your videos, pixel for pixel</h2>
-        <div>
-          <p>Clipster opens straight into the video and shows it at its native resolution, with one bar of controls underneath. Nothing else on screen.</p>
-          <p>Step frame by frame with <span class="kbd">←</span> <span class="kbd">→</span>, play anywhere from 0.1× to 16×, and scroll on the picture to zoom in on a detail.</p>
-        </div>
-      </div>
-      <div class="window">
-        <div class="titlebar"><img src="favicon.svg" alt=""><span>Market run.mp4 · 720p · 24 fps · H.264 — Clipster</span><svg aria-hidden="true"><use href="#i-min"/></svg><svg aria-hidden="true"><use href="#i-max"/></svg><svg aria-hidden="true"><use href="#i-close"/></svg></div>
-        <picture>
-          <source media="(max-width: 560px)" srcset="img/speed-close.webp" width="1200" height="900">
-          <img src="img/speed-1320.webp" srcset="img/speed-1320.webp 1320w, img/speed-2640.webp 2640w" sizes="(min-width: 1184px) 1120px, (min-width: 640px) calc(100vw - 64px), calc(100vw - 32px)" width="2640" height="1644" alt="The playback speed menu, from 0.1× to 8×, with a custom speed up to 16×." loading="lazy" decoding="async">
-        </picture>
-      </div>
-    </section>
-
-    <section class="feature">
-      <div class="text">
-        <h2>Trim in two drags</h2>
-        <div>
-          <p>Press <b>Trim</b> and the selection already runs from the start to where you're watching. Drag either end, or nudge it a second at a time, then press <span class="kbd">Enter</span>.</p>
-          <p>Trims are lossless: the new video is your original, bit for bit, just shorter. The original stays untouched.</p>
-        </div>
-      </div>
-      <div class="window">
-        <div class="titlebar"><img src="favicon.svg" alt=""><span>Market run.mp4 · 720p · 24 fps · H.264 — Clipster</span><svg aria-hidden="true"><use href="#i-min"/></svg><svg aria-hidden="true"><use href="#i-max"/></svg><svg aria-hidden="true"><use href="#i-close"/></svg></div>
-        <picture>
-          <source media="(max-width: 560px)" srcset="img/trim-drag-close.webp" width="1200" height="240">
-          <img src="img/trim-drag-1320.webp" srcset="img/trim-drag-1320.webp 1320w, img/trim-drag-2640.webp 2640w" sizes="(min-width: 1184px) 1120px, (min-width: 640px) calc(100vw - 64px), calc(100vw - 32px)" width="2640" height="1644" alt="A quick trim: a blue selection on the seek bar, its end being dragged with a time tooltip, and Save trim in the bar." loading="lazy" decoding="async">
-        </picture>
-      </div>
-    </section>
-
-    <section class="feature">
-      <div class="text">
-        <h2>Loop what you just watched</h2>
-        <div>
-          <p>Missed something? Press <b>Loop</b> and Clipster replays the last few seconds, up to the playhead, round and round. Drag its yellow ends to fit the moment.</p>
-        </div>
-      </div>
-      <div class="window">
-        <div class="titlebar"><img src="favicon.svg" alt=""><span>Market run.mp4 · 720p · 24 fps · H.264 — Clipster</span><svg aria-hidden="true"><use href="#i-min"/></svg><svg aria-hidden="true"><use href="#i-max"/></svg><svg aria-hidden="true"><use href="#i-close"/></svg></div>
-        <picture>
-          <source media="(max-width: 560px)" srcset="img/loop-close.webp" width="1200" height="240">
-          <img src="img/loop-1320.webp" srcset="img/loop-1320.webp 1320w, img/loop-2640.webp 2640w" sizes="(min-width: 1184px) 1120px, (min-width: 640px) calc(100vw - 64px), calc(100vw - 32px)" width="2640" height="1644" alt="A yellow loop on the seek bar, ending at the playhead, with the Loop button lit." loading="lazy" decoding="async">
-        </picture>
-      </div>
-    </section>
-
-    <section class="feature">
-      <div class="text">
-        <h2>One long video, several short ones</h2>
-        <div>
-          <p>Press <span class="kbd">P</span> to split a recording into equal parts, or into parts of a set length like <b>30m</b> or <b>1:30:00</b>. Every part is saved next to the original, losslessly.</p>
-        </div>
-      </div>
-      <div class="window">
-        <div class="titlebar"><img src="favicon.svg" alt=""><span>Market run.mp4 · 720p · 24 fps · H.264 — Clipster</span><svg aria-hidden="true"><use href="#i-min"/></svg><svg aria-hidden="true"><use href="#i-max"/></svg><svg aria-hidden="true"><use href="#i-close"/></svg></div>
-        <picture>
-          <source media="(max-width: 560px)" srcset="img/split-close.webp" width="1200" height="900">
-          <img src="img/split-1320.webp" srcset="img/split-1320.webp 1320w, img/split-2640.webp 2640w" sizes="(min-width: 1184px) 1120px, (min-width: 640px) calc(100vw - 64px), calc(100vw - 32px)" width="2640" height="1644" alt="The Split dialog: four equal parts, each with its start, end and length." loading="lazy" decoding="async">
-        </picture>
-      </div>
-    </section>
-
-    <section class="feature">
-      <div class="text">
-        <h2>Small edits, when you want them</h2>
-        <div>
-          <p><b>Edit</b> opens a simple timeline with one row per effect: slow motion or speed-up, zoom, freeze frame, sound effects and volume. Type exact values or drag them on the timeline.</p>
-          <p>Effects are encoded on your graphics card when it can (NVIDIA, AMD or Intel), and 10-bit HDR video stays 10-bit. Sound and volume changes leave the picture untouched.</p>
-        </div>
-      </div>
-      <div class="window">
-        <div class="titlebar"><img src="favicon.svg" alt=""><span>Market run.mp4 · 720p · 24 fps · H.264 — Clipster</span><svg aria-hidden="true"><use href="#i-min"/></svg><svg aria-hidden="true"><use href="#i-max"/></svg><svg aria-hidden="true"><use href="#i-close"/></svg></div>
-        <picture>
-          <source media="(max-width: 560px)" srcset="img/edit-close.webp" width="1320" height="720">
-          <img class="tall" src="img/edit-1320.webp" srcset="img/edit-1320.webp 1320w, img/edit-2640.webp 2640w" sizes="(min-width: 1184px) 1120px, (min-width: 640px) calc(100vw - 64px), calc(100vw - 32px)" width="2640" height="1680" alt="The editor: the video above a timeline with rows for Trim, Amplitude, Zoom, Speed, Freeze and Sounds." loading="lazy" decoding="async">
-        </picture>
-      </div>
-    </section>
   </div>
-
-  <div class="wrap">
-    <div class="facts">
-      <div class="fact"><strong>2.6 MB</strong><span>to download. Opens in a moment, no account needed.</span></div>
-      <div class="fact"><strong>Bit for bit</strong><span>Trims and splits copy your video exactly. No re-encoding.</span></div>
-      <div class="fact"><strong>Your GPU</strong><span>Speed, zoom and freeze effects encode on NVIDIA, AMD or Intel graphics.</span></div>
-      <div class="fact"><strong>Signed updates</strong><span>New versions arrive in the app, and it refuses any it can't verify.</span></div>
+  <div class="stage">
+    <div class="window">
+      <div class="titlebar"><img class="mark" src="img/clipster-mark-12.svg" alt="" width="12" height="12"><span>Market run.mp4 · 720p · 24 fps · H.264 — Clipster</span><img class="ctl" src="img/win-min.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-max.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-close.svg" alt="" width="23" height="16"></div>
+      <img src="img/watch-1320.webp" srcset="img/watch-1320.webp 1320w, img/watch-2640.webp 2640w" sizes="(min-width: 1100px) calc(700 / 1512 * 100vw), calc(100vw - 68px)" width="1320" height="822" alt="Clipster playing a video, with one bar of controls below it: play, skip, volume, the seek bar, Loop, speed, Edit, Split and Trim." fetchpriority="high">
     </div>
-
-    <section class="install" id="install">
-      <h2>Installing</h2>
-      <ol>
-        <li><span>Run <b>Clipster-Setup.exe</b>. It installs for your user only, with no admin prompt.</span></li>
-        <li><span>If Windows says it protected your PC, click <b>More info</b>, then <b>Run anyway</b>. Clipster isn't signed with a paid certificate yet.</span></li>
-        <li><span>On first launch, Clipster downloads its video engine (FFmpeg, 78 MB) once and checks it.</span></li>
-      </ol>
-    </section>
-
-    <section class="closing">
-      <img src="img/clipster-icon.svg" alt="" width="88" height="88">
-      <h2>Watch it. Trim it. Done.</h2>
-      <div class="cta">
-        <a class="btn primary big" href="https://github.com/NoahHendrickson/quickcut/releases/latest/download/Clipster-Setup.exe"><svg><use href="#i-windows"/></svg>Download for Windows</a>
-        <span class="fine">Free · Windows 10 and 11, 64-bit</span>
-      </div>
-    </section>
   </div>
+  <p class="credit">Footage: <a href="https://durian.blender.org">Sintel</a>, © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></p>
 </main>
-
-<footer>
-  <div class="wrap">
-    <div class="links">
-      <a href="https://github.com/NoahHendrickson/quickcut">Source on GitHub</a>
-      <a href="https://github.com/NoahHendrickson/quickcut/releases">Releases</a>
-      <a href="https://github.com/NoahHendrickson/quickcut/issues">Report a problem</a>
-    </div>
-    <p>Clipster was called QuickCut up to version 1.5.3. It uses <a href="https://ffmpeg.org/">FFmpeg</a>. Set in Cinnabar Interface.</p>
-    <p>Footage in the screenshots: <a href="https://durian.blender.org">Sintel</a>, © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</p>
-  </div>
-</footer>
 </body>
 </html>

@@ -76,7 +76,7 @@ The update signing key lives at `~/.tauri/quickcut.key` and must never be commit
 
 ### Website
 
-`site/` is Clipster's one-page website, published with GitHub Pages at https://noahhendrickson.github.io/quickcut/. It's plain HTML and CSS with no build step and no scripts, and it loads nothing from other sites. Its download buttons use `releases/latest/download/Clipster-Setup.exe`, so a new release needs no change to the page.
+`site/` is Clipster's website, one screen built from the owner's Figma design (QuickCut UI kit, Website page), published with GitHub Pages at https://noahhendrickson.github.io/quickcut/. It's plain HTML and CSS with no build step and no scripts, and it loads nothing from other sites. Its download button uses `releases/latest/download/Clipster-Setup.exe`, so a new release needs no change to the page.
 
 `.github/workflows/pages.yml` runs `node scripts/check-site.mjs` on pull requests that touch the site (every file it refers to exists, and every download button points at the installer), and publishes `site/` when it changes on `main`.
 
@@ -88,7 +88,7 @@ To turn it on (once):
 
 To preview locally: `python3 -m http.server -d site`, then open http://localhost:8000.
 
-The screenshots are the real app, captured from its frontend with the UI-test harness (`test/harness.mjs`) at 1320×822 and 2× pixel density, saved as WebP at 1320 and 2640 pixels wide, with close-up crops (`*-close.webp`) that phones show instead. The footage in them is [Sintel](https://durian.blender.org) (© Blender Foundation, CC BY 3.0), credited in the page's footer. `site/fonts/` holds Cinnabar Interface cut down to Latin characters (`pyftsubset`, from fontTools), under the same license as `src/fonts/`.
+The screenshot is the real app, captured from its frontend with the UI-test harness (`test/harness.mjs`) at 1320×822 and 2× pixel density, saved as WebP at 1320 and 2640 pixels wide. The footage in it is [Sintel](https://durian.blender.org) (© Blender Foundation, CC BY 3.0), credited at the bottom of the page. `site/fonts/` holds Cinnabar Interface cut down to Latin characters (`pyftsubset`, from fontTools), under the same license as `src/fonts/`.
 
 ## Licenses
 
