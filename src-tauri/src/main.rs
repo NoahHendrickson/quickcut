@@ -12,7 +12,8 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::collections::HashSet;
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -223,10 +224,15 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + '
 // Commands
 // ---------------------------------------------------------------------------
 
-/// A video passed on the command line ("Open with Clipster", drag onto the exe).
+/// A video passed on the command line ("Open with Clipster", drag onto the exe). Always
+/// a full path: a relative one starting with "-" would reach ffmpeg as an option.
 #[tauri::command]
 fn startup_file() -> Option<String> {
-    std::env::args().skip(1).find(|a| Path::new(a).is_file())
+    std::env::args()
+        .skip(1)
+        .find(|a| Path::new(a).is_file())
+        .and_then(|a| std::path::absolute(a).ok())
+        .map(|p| p.to_string_lossy().to_string())
 }
 
 #[tauri::command]
@@ -543,9 +549,25 @@ async fn waveform(path: String, tracks: u32, width: u32, height: u32) -> CmdResu
     .await
 }
 
+/// The files the app has said it will write (`output_path`, `temp_output_path`): the
+/// only ones outside the preview cache that `remove_file` may delete.
+static WRITTEN: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Mutex::default);
+
+fn will_write(p: PathBuf) -> String {
+    let s = p.to_string_lossy().to_string();
+    WRITTEN.lock().unwrap().insert(p);
+    s
+}
+
+/// Delete what a cancelled or failed job left behind: a file the app was writing, or a
+/// preview file. Never anything else, whatever the page asks for.
 #[tauri::command]
 fn remove_file(path: String) {
-    let _ = std::fs::remove_file(path);
+    let p = PathBuf::from(path);
+    let in_cache = cache_dir().is_ok_and(|dir| p.parent() == Some(dir.as_path()));
+    if in_cache || WRITTEN.lock().unwrap().remove(&p) {
+        let _ = std::fs::remove_file(p);
+    }
 }
 
 fn has_ext(p: &Path, exts: &[&str]) -> bool {
@@ -709,7 +731,7 @@ fn output_path(src: String, ext: String, name: String, dir: Option<String>) -> C
     if stem.is_empty() {
         stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("clip").to_string() + "_edit";
     }
-    Ok(unique(&dir, &stem, &ext).to_string_lossy().to_string())
+    Ok(will_write(unique(&dir, &stem, &ext)))
 }
 
 /// Temporary file next to the original, used when replacing it. The original is
@@ -719,7 +741,7 @@ fn temp_output_path(src: String, ext: String) -> CmdResult<String> {
     let src = Path::new(&src);
     let dir = src.parent().ok_or("bad path")?;
     let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("clip");
-    Ok(unique(dir, &format!("{stem}.quickcut-tmp"), &ext).to_string_lossy().to_string())
+    Ok(will_write(unique(dir, &format!("{stem}.quickcut-tmp"), &ext)))
 }
 
 /// Swap a finished export in for the original: the original goes to the Recycle
@@ -760,8 +782,17 @@ async fn replace_original(original: String, temp: String) -> CmdResult<String> {
     .await
 }
 
+/// A path that can go into a quoted command line argument for Explorer. (Windows file
+/// names can't hold a quote, so only a made-up path is refused.)
+fn quotable(path: &str) -> bool {
+    !path.contains('"')
+}
+
 #[tauri::command]
 fn reveal(path: String) {
+    if !quotable(&path) {
+        return;
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -779,8 +810,14 @@ fn reveal(path: String) {
     }
 }
 
+/// Play a saved video in the default player. Only videos: opening any other file this
+/// way would run it if it were a program.
 #[tauri::command]
 fn open_external(path: String) {
+    let p = Path::new(&path);
+    if !quotable(&path) || !p.is_file() || !has_ext(p, VIDEO_EXTS) {
+        return;
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -1096,6 +1133,38 @@ mod tests {
 
         let tmp = temp_output_path(src_s, "mp4".into()).unwrap();
         assert_eq!(Path::new(&tmp), dir.join("clip.quickcut-tmp.mp4"));
+        assert_eq!(std::fs::read(&src).unwrap(), b"original");
+    }
+
+    #[test]
+    fn remove_file_only_takes_what_the_app_writes() {
+        let dir = fresh_dir("qc-remove-test");
+        let src = dir.join("clip.mp4");
+        std::fs::write(&src, b"original").unwrap();
+        let src_s = src.to_string_lossy().to_string();
+
+        // Not something the app is writing: stays, whatever the page asks.
+        remove_file(src_s.clone());
+        assert!(src.exists());
+
+        let out = output_path(src_s.clone(), "mp4".into(), "cut".into(), None).unwrap();
+        std::fs::write(&out, b"half written").unwrap();
+        remove_file(out.clone());
+        assert!(!Path::new(&out).exists());
+        // Only once: the same name can't be used to delete a file that takes its place later.
+        std::fs::write(&out, b"someone else's").unwrap();
+        remove_file(out.clone());
+        assert!(Path::new(&out).exists());
+
+        let tmp = temp_output_path(src_s, "mp4".into()).unwrap();
+        std::fs::write(&tmp, b"x").unwrap();
+        remove_file(tmp.clone());
+        assert!(!Path::new(&tmp).exists());
+
+        let preview = cache_dir().unwrap().join("qc-remove-test.part.mp4");
+        std::fs::write(&preview, b"x").unwrap();
+        remove_file(preview.to_string_lossy().to_string());
+        assert!(!preview.exists());
         assert_eq!(std::fs::read(&src).unwrap(), b"original");
     }
 
