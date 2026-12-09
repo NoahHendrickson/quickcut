@@ -74,6 +74,22 @@ This bumps the version, runs the tests, builds and signs the installer, and publ
 
 The update signing key lives at `~/.tauri/quickcut.key` and must never be committed. **Back it up**: without it, installed copies can't verify new updates and would need a manual reinstall.
 
+### Website
+
+`site/` is Clipster's one-page website, published with GitHub Pages at https://noahhendrickson.github.io/quickcut/. It's plain HTML and CSS with no build step and no scripts, and it loads nothing from other sites. Its download buttons use `releases/latest/download/Clipster-Setup.exe`, so a new release needs no change to the page.
+
+`.github/workflows/pages.yml` runs `node scripts/check-site.mjs` on pull requests that touch the site (every file it refers to exists, and every download button points at the installer), and publishes `site/` when it changes on `main`.
+
+To turn it on (once):
+
+1. In the repo's **Settings → Pages**, set **Build and deployment → Source** to **GitHub Actions**. Nothing else there needs changing, and no custom domain is needed.
+2. Run **Actions → Website → Run workflow** on `main` (or push a change to `site/`). If the workflow already ran on `main` before step 1, its publish step failed: re-run it.
+3. Optional: under the repo's **About**, set **Website** to the address above, so it shows on the repo page.
+
+To preview locally: `python3 -m http.server -d site`, then open http://localhost:8000.
+
+The screenshots are the real app, captured from its frontend with the UI-test harness (`test/harness.mjs`) at 1320×822 and 2× pixel density, saved as WebP at 1320 and 2640 pixels wide, with close-up crops (`*-close.webp`) that phones show instead. The footage in them is [Sintel](https://durian.blender.org) (© Blender Foundation, CC BY 3.0), credited in the page's footer. `site/fonts/` holds Cinnabar Interface cut down to Latin characters (`pyftsubset`, from fontTools), under the same license as `src/fonts/`.
+
 ## Licenses
 
 Clipster downloads a GPL build of [FFmpeg](https://ffmpeg.org) ([BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), source: [FFmpeg release/8.1](https://github.com/FFmpeg/FFmpeg/tree/release/8.1)). Cinnabar Interface and Cinnabar Interface Mono fonts (modified versions of Geist and Inter): SIL Open Font License (`src/fonts/LICENSE.txt`). Icons: [Hugeicons](https://hugeicons.com) free set (MIT).

@@ -1,0 +1,50 @@
+# The website in site/: checked on every pull request that changes it, and published to
+# GitHub Pages (https://noahhendrickson.github.io/quickcut/) when it changes on main.
+# Publishing needs Settings > Pages > Source set to "GitHub Actions" once (README: Website).
+name: Website
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - scripts/check-site.mjs
+      - .github/workflows/pages.yml
+  pull_request:
+    paths:
+      - site/**
+      - scripts/check-site.mjs
+      - scripts/release.mjs
+      - .github/workflows/pages.yml
+permissions:
+  contents: read
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/check-site.mjs
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
