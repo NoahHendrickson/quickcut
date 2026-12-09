@@ -76,7 +76,7 @@ The update signing key lives at `~/.tauri/quickcut.key` and must never be commit
 
 ### Website
 
-`site/` is Clipster's website, one screen built from the owner's Figma design (QuickCut UI kit, Website page), published with GitHub Pages at https://noahhendrickson.github.io/quickcut/. It's plain HTML and CSS with no build step and one small inline script (it starts the video unless the viewer prefers reduced motion), and it loads nothing from other sites. Its download button uses `releases/latest/download/Clipster-Setup.exe`, so a new release needs no change to the page.
+`site/` is Clipster's website, published with GitHub Pages at https://noahhendrickson.github.io/quickcut/. The hero is the owner's Figma design (QuickCut UI kit, Website page); below it, sections on playback, trimming, looping, splitting and the editor, then facts, install steps and a closing download button. It's plain HTML and CSS with no build step and one small inline script (it plays the video once it scrolls into view, unless the viewer prefers reduced motion), and it loads nothing from other sites. Its download buttons use `releases/latest/download/Clipster-Setup.exe`, so a new release needs no change to the page.
 
 `.github/workflows/pages.yml` runs `node scripts/check-site.mjs` on pull requests that touch the site (every file it refers to exists, and every download button points at the installer), and publishes `site/` when it changes on `main`.
 
@@ -88,7 +88,7 @@ To turn it on (once):
 
 To preview locally: `python3 -m http.server -d site`, then open http://localhost:8000.
 
-The app window is a real screenshot, captured from the frontend with the UI-test harness (`test/harness.mjs`) at 1320×822 and 2× pixel density and saved as WebP at 1320 and 2640 pixels wide. A looping clip plays over its video area: 7 seconds of the owner's Destiny 2 footage (game © Bungie, used with the owner's OK, credited at the bottom of the page), as a muted 1280×720, 30 fps H.264 MP4 (`site/video/clip.mp4`, about 3.9 MB) with its first frame as the poster. Viewers who prefer reduced motion get the still frame and the video isn't downloaded. `site/fonts/` holds Cinnabar Interface cut down to Latin characters (`pyftsubset`, from fontTools), under the same license as `src/fonts/`.
+The app windows are real screenshots, captured from the frontend with the UI-test harness (`test/harness.mjs`) at 1320×822 and 2× pixel density and saved as WebP at 1320 and 2640 pixels wide, with close-up crops (`*-close.webp`) that phones show instead. The hero's window shows a still from the owner's Destiny 2 clip. The playback section plays 7 seconds of that clip at its original 2560×1440 and 120 fps, muted and looping: AV1 (`site/video/clip-av1.mp4`, 24 MB) with an H.264 fallback at the same size and frame rate (`clip-h264.mp4`, 37 MB), and its first frame as the poster. The video loads only once it's on screen; viewers who prefer reduced motion get the poster and the video isn't downloaded. Destiny 2 is © Bungie and used with the owner's OK; the other screenshots show [Sintel](https://durian.blender.org) (© Blender Foundation, CC BY 3.0). Both are credited in the footer. `site/fonts/` holds Cinnabar Interface cut down to Latin characters (`pyftsubset`, from fontTools), under the same license as `src/fonts/`.
 
 ## Licenses
 

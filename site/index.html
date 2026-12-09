@@ -29,10 +29,13 @@
   font-display: swap;
 }
 
-/* The owner's design in Figma: QuickCut UI kit, Website page, "MacBook Pro 14 - 1" (1512 x 982) */
+/* The hero is the owner's design in Figma: QuickCut UI kit, Website page, "MacBook Pro 14 - 1" (1512 x 982).
+   The sections below it keep the hero's two columns: words on the left, the app on the right. */
 :root {
   --page: #1f1f1f;
   --canvas: #2b2b2b;
+  --raised: #262626;
+  --line: rgba(255, 255, 255, 0.08);
   --text: #fff;
   --text-2: rgba(255, 255, 255, 0.68);
   --text-3: rgba(255, 255, 255, 0.45);
@@ -41,11 +44,14 @@
   --yellow: #f5b13d;
   --halo: 0 0 1px 1px rgba(0, 0, 0, 0.32);
   --sans: "Cinnabar Interface", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --left: max(16px, env(safe-area-inset-left));
+  --right: max(16px, env(safe-area-inset-right));
   color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 body {
   margin: 0;
   background: var(--page);
@@ -54,17 +60,33 @@ body {
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
-img { display: block; }
-p, h1 { margin: 0; }
+img, video { display: block; }
+p, h1, h2, ol { margin: 0; }
 a { color: inherit; }
 a:focus-visible { outline: 2px solid #6fb1ff; outline-offset: 2px; }
+b { font-weight: 600; color: var(--text); }
+.kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 0.4em;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--canvas);
+  color: var(--text);
+  font-size: 0.85em;
+  line-height: 1.45;
+  text-align: center;
+}
 
-/* Phones and narrow windows: the words, then the app below them */
-main {
+/* Phones and narrow windows: everything stacks, words first */
+.hero, .feature {
   display: grid;
   gap: 40px;
-  padding: max(40px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left));
+  padding-left: var(--left);
+  padding-right: var(--right);
 }
+.hero { padding-top: max(40px, env(safe-area-inset-top)); }
 
 .intro { display: flex; flex-direction: column; gap: 24px; align-items: flex-start; max-width: 491px; }
 
@@ -113,8 +135,9 @@ h1 {
 @media (hover: hover) { .download:hover { filter: brightness(1.08); } }
 .download:active { filter: brightness(0.94); }
 .fine { color: var(--text-3); font-size: 14px; line-height: 21.7px; font-variant-numeric: tabular-nums; }
+.fine a { color: var(--text-2); }
 
-/* The gradient panel with the app window on it */
+/* The panels the app sits on: the gradient one (hero and video) and a quiet one (the other sections) */
 .stage {
   position: relative;
   display: grid;
@@ -127,15 +150,20 @@ h1 {
   background: linear-gradient(265.03deg, var(--yellow) 9.73%, #f9855f 14.89%, #f96ac0 49.14%, #655cf4 79.64%, var(--accent) 101.58%);
   background-origin: border-box; /* the gradient runs under the border, so the white border sits on the colour beside it, as in Figma */
 }
+.stage.quiet {
+  border-color: var(--line);
+  box-shadow: none;
+  background: var(--raised);
+}
 .window {
   width: 100%;
-  max-width: 700px;
   border-radius: 8px;
   overflow: hidden;
   background: var(--canvas);
   border: 1.222px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 0 0 1.222px rgba(0, 0, 0, 0.5), 0 29.323px 78.194px rgba(0, 0, 0, 0.45);
 }
+.hero .window { max-width: 700px; }
 .titlebar {
   display: flex;
   align-items: center;
@@ -156,41 +184,108 @@ h1 {
   line-height: 14.661px;
 }
 .titlebar .ctl { width: 23px; height: 16px; flex: none; }
-.screen { position: relative; }
-.screen > img { width: 100%; height: auto; aspect-ratio: 1320 / 822; }
-/* The clip plays in the screenshot's video area (the top 1483 of its 1644 rows), above Clipster's controls */
-.clip {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: calc(1483 / 1644 * 100%);
-  object-fit: cover;
-  background: #000;
+.window img:not(.mark):not(.ctl) { width: 100%; height: auto; }
+.clip { width: 100%; height: auto; aspect-ratio: 16 / 9; background: #000; }
+
+/* Sections below the hero */
+.feature { padding-top: 72px; }
+.feature .text { display: flex; flex-direction: column; gap: 16px; max-width: 491px; }
+h2 {
+  font-weight: 500;
+  font-size: 32px;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.feature p, .install li {
+  color: var(--text-2);
+  font-size: 17px;
+  line-height: 1.55;
+  text-wrap: pretty;
 }
 
-.credit { color: var(--text-3); font-size: 12px; line-height: 18px; }
-.credit a { color: var(--text-2); }
+.more { padding: 72px var(--right) 0 var(--left); display: grid; gap: 72px; }
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fact {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+}
+.fact strong { font-weight: 500; font-size: 22px; line-height: 1.2; letter-spacing: -0.02em; }
+.fact span { color: var(--text-2); font-size: 15px; line-height: 1.5; }
 
-/* Wide screens: the design itself. At 1512 x 982 every box sits where the Figma frame puts it;
-   wider or narrower windows scale the margins and the panel with the width. */
+.install { display: grid; gap: 24px; max-width: 640px; }
+.install ol { list-style: none; padding: 0; display: grid; gap: 16px; counter-reset: step; }
+.install li { display: grid; grid-template-columns: 28px 1fr; gap: 12px; counter-increment: step; }
+.install li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: var(--canvas);
+  color: var(--text);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.closing { display: grid; gap: 24px; justify-items: start; }
+.closing img { width: 48px; height: 48px; }
+
+footer {
+  margin-top: 96px;
+  padding: 32px var(--right) max(32px, env(safe-area-inset-bottom)) var(--left);
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 8px;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.6;
+}
+footer .links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 8px; font-size: 14px; }
+footer .links a { color: var(--text-2); text-decoration: none; }
+@media (hover: hover) { footer .links a:hover { color: var(--text); } }
+footer p a { color: var(--text-2); }
+
+@media (min-width: 640px) {
+  .facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .stage.quiet { padding: 40px; }
+}
+
+/* Wide screens. At 1512 x 982 the hero sits where the Figma frame puts every box; wider or narrower
+   windows scale the margins and the panel with the width. The sections use the same two columns. */
 @media (min-width: 1100px) {
-  main {
-    min-height: 100vh;
-    min-height: 100dvh;
+  :root { --left: calc(122 / 1512 * 100vw); --right: calc(33 / 1512 * 100vw); }
+  .hero, .feature {
     grid-template-columns: minmax(0, 491px) calc(849 / 1512 * 100vw);
-    grid-template-rows: 1fr;
     justify-content: space-between;
     align-items: center;
     gap: 17px;
-    padding: 23px calc(33 / 1512 * 100vw) 31px calc(122 / 1512 * 100vw);
   }
-  .intro { position: relative; top: -49px; } /* the Figma column sits 49px above the middle */
+  .hero {
+    min-height: 100vh;
+    min-height: 100dvh;
+    grid-template-rows: 1fr;
+    padding-top: 23px;
+    padding-bottom: 31px;
+  }
+  .hero .intro { position: relative; top: -49px; } /* the Figma column sits 49px above the middle */
   h1 { font-size: 52px; line-height: 54.6px; letter-spacing: -1.3px; }
   .lede { font-size: 19px; line-height: 29.45px; }
-  .stage { align-self: stretch; padding: 0; min-height: 600px; }
-  .window { position: relative; width: calc(700 / 845 * 100%); max-width: none; left: 1.83%; top: -4.6%; }
-  .credit { position: absolute; left: calc(122 / 1512 * 100vw); bottom: 31px; max-width: 491px; }
+  .hero .stage { align-self: stretch; padding: 0; min-height: 600px; }
+  .hero .window { position: relative; width: calc(700 / 845 * 100%); max-width: none; left: 1.83%; top: -4.6%; }
+
+  .feature { padding-top: 120px; }
+  .feature .stage { padding: calc(56 / 1512 * 100vw); }
+  h2 { font-size: 40px; letter-spacing: -1px; }
+  .feature p, .install li { font-size: 18px; }
+  .more { padding-top: 120px; gap: 120px; }
 }
 @media (min-width: 1100px) and (max-width: 1279px) {
   h1 { font-size: 40px; line-height: 1.05; letter-spacing: -1px; }
@@ -199,40 +294,167 @@ h1 {
 </head>
 <body>
 <main>
-  <div class="intro">
-    <a class="lockup" href="./" aria-label="Clipster home"><img src="img/clipster-mark.svg" alt="" width="32" height="32"><span>Clipster</span></a>
-    <h1>A light video player made for trimming</h1>
-    <p class="lede">Plays your videos at native resolution and trims them without losing quality. Nothing is re-encoded, so saving 30&nbsp;seconds of a 4K video takes under a second.</p>
-    <div class="cta">
-      <a class="download" href="https://github.com/NoahHendrickson/quickcut/releases/latest/download/Clipster-Setup.exe"><img src="img/windows.svg" alt="" width="18" height="18">Download for Windows</a>
-      <p class="fine">Free · Windows 10 and 11, 64-bit · 2.6 MB</p>
-    </div>
-  </div>
-  <div class="stage">
-    <div class="window">
-      <div class="titlebar"><img class="mark" src="img/clipster-mark-12.svg" alt="" width="12" height="12"><span>Destiny 2 2026.09.24 - 18.05.36.04.DVR_edit.mp4 · 1440p · 120 fps · AV1 — Clipster</span><img class="ctl" src="img/win-min.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-max.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-close.svg" alt="" width="23" height="16"></div>
-      <div class="screen">
-        <img src="img/watch-1320.webp" srcset="img/watch-1320.webp 1320w, img/watch-2640.webp 2640w" sizes="(min-width: 1100px) calc(700 / 1512 * 100vw), calc(100vw - 68px)" width="1320" height="822" alt="Clipster playing a Destiny 2 clip, with one bar of controls below it: play, skip, volume, the seek bar, Loop, speed, Edit, Split and Trim." fetchpriority="high">
-        <video class="clip" muted loop playsinline preload="none" poster="video/clip-poster.webp" aria-hidden="true" tabindex="-1">
-          <source src="video/clip.mp4" type="video/mp4">
-        </video>
+  <section class="hero">
+    <div class="intro">
+      <a class="lockup" href="./" aria-label="Clipster home"><img src="img/clipster-mark.svg" alt="" width="32" height="32"><span>Clipster</span></a>
+      <h1>A light video player made for trimming</h1>
+      <p class="lede">Plays your videos at native resolution and trims them without losing quality. Nothing is re-encoded, so saving 30&nbsp;seconds of a 4K video takes under a second.</p>
+      <div class="cta">
+        <a class="download" href="https://github.com/NoahHendrickson/quickcut/releases/latest/download/Clipster-Setup.exe"><img src="img/windows.svg" alt="" width="18" height="18">Download for Windows</a>
+        <p class="fine">Free · Windows 10 and 11, 64-bit · 2.6 MB</p>
       </div>
     </div>
+    <div class="stage">
+      <div class="window">
+        <div class="titlebar"><img class="mark" src="img/clipster-mark-12.svg" alt="" width="12" height="12"><span>Destiny 2 2026.09.24 - 18.05.36.04.DVR_edit.mp4 · 1440p · 120 fps · AV1 — Clipster</span><img class="ctl" src="img/win-min.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-max.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-close.svg" alt="" width="23" height="16"></div>
+        <img src="img/hero-1320.webp" srcset="img/hero-1320.webp 1320w, img/hero-2640.webp 2640w" sizes="(min-width: 1100px) calc(700 / 1512 * 100vw), calc(100vw - 68px)" width="1320" height="822" alt="Clipster showing a Destiny 2 clip, with one bar of controls below it: play, skip, volume, the seek bar, Loop, speed, Edit, Split and Trim." fetchpriority="high">
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="playback">
+    <div class="text">
+      <h2>Plays at native resolution</h2>
+      <p>Opens straight into your video with one bar of controls underneath.</p>
+      <p>Step frame by frame with <span class="kbd">←</span> <span class="kbd">→</span>, or change playback speed from 0.1× to 16×. Scroll on the video to zoom in.</p>
+      <p class="fine">This clip: 2560 × 1440 at 120 fps.</p>
+    </div>
+    <div class="stage">
+      <div class="window">
+        <div class="titlebar"><img class="mark" src="img/clipster-mark-12.svg" alt="" width="12" height="12"><span>Destiny 2 2026.09.24 - 18.05.36.04.DVR_edit.mp4 · 1440p · 120 fps · AV1 — Clipster</span><img class="ctl" src="img/win-min.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-max.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-close.svg" alt="" width="23" height="16"></div>
+        <video class="clip" muted loop playsinline preload="none" poster="video/clip-poster.webp" width="2560" height="1440" aria-label="Seven seconds of Destiny 2 gameplay playing in Clipster at 2560 by 1440 and 120 frames per second.">
+          <source src="video/clip-av1.mp4" type='video/mp4; codecs="av01.0.13M.08"'>
+          <source src="video/clip-h264.mp4" type='video/mp4; codecs="avc1.640034"'>
+        </video>
+        <img src="img/controls-2640.webp" width="2640" height="161" alt="" loading="lazy" decoding="async">
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="trim">
+    <div class="text">
+      <h2>Trim in two drags</h2>
+      <p>Click <b>Trim</b> and drag either end, or nudge it a second at a time. Press <span class="kbd">Enter</span> to save.</p>
+      <p>It copies your video instead of re-encoding, so quality stays identical and the original stays untouched.</p>
+    </div>
+    <div class="stage quiet">
+      <div class="window">
+        <div class="titlebar"><img class="mark" src="img/clipster-mark-12.svg" alt="" width="12" height="12"><span>Market run.mp4 · 720p · 24 fps · H.264 — Clipster</span><img class="ctl" src="img/win-min.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-max.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-close.svg" alt="" width="23" height="16"></div>
+        <picture>
+          <source media="(max-width: 560px)" srcset="img/trim-drag-close.webp" width="1200" height="240">
+          <img src="img/trim-drag-1320.webp" srcset="img/trim-drag-1320.webp 1320w, img/trim-drag-2640.webp 2640w" sizes="(min-width: 1100px) calc(737 / 1512 * 100vw), calc(100vw - 68px)" width="2640" height="1644" alt="A quick trim: a blue selection on the seek bar, its end being dragged with a time tooltip, and Save trim in the bar." loading="lazy" decoding="async">
+        </picture>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="loop">
+    <div class="text">
+      <h2>Loop what you just watched</h2>
+      <p>Click <b>Loop</b> to replay the last few seconds up to where you are. Drag the yellow ends to adjust it.</p>
+    </div>
+    <div class="stage quiet">
+      <div class="window">
+        <div class="titlebar"><img class="mark" src="img/clipster-mark-12.svg" alt="" width="12" height="12"><span>Market run.mp4 · 720p · 24 fps · H.264 — Clipster</span><img class="ctl" src="img/win-min.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-max.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-close.svg" alt="" width="23" height="16"></div>
+        <picture>
+          <source media="(max-width: 560px)" srcset="img/loop-close.webp" width="1200" height="240">
+          <img src="img/loop-1320.webp" srcset="img/loop-1320.webp 1320w, img/loop-2640.webp 2640w" sizes="(min-width: 1100px) calc(737 / 1512 * 100vw), calc(100vw - 68px)" width="2640" height="1644" alt="A yellow loop on the seek bar, ending at the playhead, with the Loop button lit." loading="lazy" decoding="async">
+        </picture>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="split">
+    <div class="text">
+      <h2>Split a long video into parts</h2>
+      <p>Press <span class="kbd">P</span> to split a video into equal parts or fixed chunks like <b>30m</b> or <b>1:30:00</b>. Each part saves losslessly next to the original.</p>
+    </div>
+    <div class="stage quiet">
+      <div class="window">
+        <div class="titlebar"><img class="mark" src="img/clipster-mark-12.svg" alt="" width="12" height="12"><span>Market run.mp4 · 720p · 24 fps · H.264 — Clipster</span><img class="ctl" src="img/win-min.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-max.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-close.svg" alt="" width="23" height="16"></div>
+        <picture>
+          <source media="(max-width: 560px)" srcset="img/split-close.webp" width="1200" height="900">
+          <img src="img/split-1320.webp" srcset="img/split-1320.webp 1320w, img/split-2640.webp 2640w" sizes="(min-width: 1100px) calc(737 / 1512 * 100vw), calc(100vw - 68px)" width="2640" height="1644" alt="The Split dialog: four equal parts, each with its start, end and length." loading="lazy" decoding="async">
+        </picture>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="edit">
+    <div class="text">
+      <h2>When you want more than a trim</h2>
+      <p>Click <b>Edit</b> for a full timeline: slow motion or speed-up, zooms, freeze frames, volume, and your own sound effects. Drag on the timeline or type exact numbers.</p>
+      <p>Volume and sound edits copy the video untouched. Visual effects encode on your GPU when available and keep 10-bit HDR intact.</p>
+    </div>
+    <div class="stage quiet">
+      <div class="window">
+        <div class="titlebar"><img class="mark" src="img/clipster-mark-12.svg" alt="" width="12" height="12"><span>Market run.mp4 · 720p · 24 fps · H.264 — Clipster</span><img class="ctl" src="img/win-min.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-max.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-close.svg" alt="" width="23" height="16"></div>
+        <picture>
+          <source media="(max-width: 560px)" srcset="img/edit-close.webp" width="1320" height="720">
+          <img src="img/edit-1320.webp" srcset="img/edit-1320.webp 1320w, img/edit-2640.webp 2640w" sizes="(min-width: 1100px) calc(737 / 1512 * 100vw), calc(100vw - 68px)" width="2640" height="1680" alt="The editor: the video above a timeline with rows for Trim, Amplitude, Zoom, Speed, Freeze and Sounds." loading="lazy" decoding="async">
+        </picture>
+      </div>
+    </div>
+  </section>
+
+  <div class="more">
+    <div class="facts">
+      <div class="fact"><strong>2.6 MB</strong><span>Small download, no account needed.</span></div>
+      <div class="fact"><strong>No re-encoding</strong><span>Trims and splits copy your video and audio as-is.</span></div>
+      <div class="fact"><strong>GPU encoding</strong><span>Uses NVIDIA, AMD, or Intel hardware when effects need a re-encode.</span></div>
+      <div class="fact"><strong>Signed updates</strong><span>Updates inside the app, verified before installing.</span></div>
+    </div>
+
+    <section class="install" id="install">
+      <h2>Installing</h2>
+      <ol>
+        <li><span>Run <b>Clipster-Setup.exe</b>. Installs for your user with no admin prompt.</span></li>
+        <li><span>If Windows says it protected your PC, click <b>More info</b>, then <b>Run anyway</b>. Clipster doesn't have a paid signing certificate yet.</span></li>
+        <li><span>On first launch, Clipster downloads FFmpeg (78 MB) once and verifies it.</span></li>
+      </ol>
+    </section>
+
+    <section class="closing" id="download">
+      <img src="img/clipster-mark.svg" alt="" width="48" height="48">
+      <h2>Give Clipster a try</h2>
+      <div class="cta">
+        <a class="download" href="https://github.com/NoahHendrickson/quickcut/releases/latest/download/Clipster-Setup.exe"><img src="img/windows.svg" alt="" width="18" height="18">Download for Windows</a>
+        <p class="fine">Free · Windows 10 and 11, 64-bit · <a href="#install">How to install</a></p>
+      </div>
+    </section>
   </div>
-  <p class="credit">Footage: Destiny 2, game © Bungie</p>
 </main>
+
+<footer>
+  <div class="links">
+    <a href="https://github.com/NoahHendrickson/quickcut">Source on GitHub</a>
+    <a href="https://github.com/NoahHendrickson/quickcut/releases">Releases</a>
+    <a href="https://github.com/NoahHendrickson/quickcut/issues">Report a problem</a>
+  </div>
+  <p>Clipster was called QuickCut through 1.5.3. Uses <a href="https://ffmpeg.org/">FFmpeg</a>, set in Cinnabar Interface.</p>
+  <p>Footage: Destiny 2, game © Bungie. Screenshots: <a href="https://durian.blender.org">Sintel</a>, © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</p>
+</footer>
+
 <script>
-// Play the clip unless the viewer has asked for less motion; then, or without scripts, its first frame shows still.
+// The clip only loads and plays once a fifth of it is on screen, and never for viewers who prefer reduced motion:
+// they (and anyone without scripts) see its first frame.
 (function () {
   var clip = document.querySelector('.clip');
+  if (!clip || !('IntersectionObserver' in window)) return;
   var calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var near = false;
   function update() {
-    if (calm.matches) { clip.pause(); return; }
-    clip.preload = 'auto';
-    var p = clip.play();
-    if (p && p.catch) p.catch(function () {});
+    if (near && !calm.matches) {
+      var p = clip.play();
+      if (p && p.catch) p.catch(function () {});
+    } else {
+      clip.pause();
+    }
   }
-  update();
+  new IntersectionObserver(function (entries) {
+    near = entries[entries.length - 1].intersectionRatio >= 0.2;
+    update();
+  }, { threshold: [0, 0.2] }).observe(clip);
   if (calm.addEventListener) calm.addEventListener('change', update);
 })();
 </script>
