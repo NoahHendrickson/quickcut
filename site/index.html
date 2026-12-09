@@ -46,6 +46,7 @@
   --sans: "Cinnabar Interface", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   --left: max(16px, env(safe-area-inset-left));
   --right: max(16px, env(safe-area-inset-right));
+  --inset: 24px; /* the hero panel's gap to the window's top, right and bottom edges, side by side */
   color-scheme: dark;
 }
 
@@ -137,7 +138,7 @@ h1 {
 .fine { color: var(--text-3); font-size: 14px; line-height: 21.7px; font-variant-numeric: tabular-nums; }
 .fine a { color: var(--text-2); }
 
-/* The panels the app sits on: the gradient one (hero and video) and a quiet one (the other sections) */
+/* The gradient panel the app sits on in the hero and the playback section. The editing sections show the window on its own. */
 .stage {
   position: relative;
   display: grid;
@@ -149,11 +150,6 @@ h1 {
   overflow: hidden;
   background: linear-gradient(265.03deg, var(--yellow) 9.73%, #f9855f 14.89%, #f96ac0 49.14%, #655cf4 79.64%, var(--accent) 101.58%);
   background-origin: border-box; /* the gradient runs under the border, so the white border sits on the colour beside it, as in Figma */
-}
-.stage.quiet {
-  border-color: var(--line);
-  box-shadow: none;
-  background: var(--raised);
 }
 .window {
   width: 100%;
@@ -186,6 +182,7 @@ h1 {
 .titlebar .ctl { width: 23px; height: 16px; flex: none; }
 .window img:not(.mark):not(.ctl) { width: 100%; height: auto; }
 .clip { width: 100%; height: auto; aspect-ratio: 16 / 9; background: #000; }
+.demo { width: 100%; height: auto; aspect-ratio: 1440 / 916; background: #000; }
 
 /* Sections below the hero */
 .feature { padding-top: 72px; }
@@ -255,13 +252,12 @@ footer p a { color: var(--text-2); }
 
 @media (min-width: 640px) {
   .facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .stage.quiet { padding: 40px; }
 }
 
 /* Wide screens. At 1512 x 982 the hero sits where the Figma frame puts every box; wider or narrower
    windows scale the margins and the panel with the width. The sections use the same two columns. */
 @media (min-width: 1100px) {
-  :root { --left: calc(122 / 1512 * 100vw); --right: calc(33 / 1512 * 100vw); }
+  :root { --left: calc(122 / 1512 * 100vw); --right: var(--inset); }
   .hero, .feature {
     grid-template-columns: minmax(0, 491px) calc(849 / 1512 * 100vw);
     justify-content: space-between;
@@ -272,8 +268,8 @@ footer p a { color: var(--text-2); }
     min-height: 100vh;
     min-height: 100dvh;
     grid-template-rows: 1fr;
-    padding-top: 23px;
-    padding-bottom: 31px;
+    padding-top: var(--inset);
+    padding-bottom: var(--inset);
   }
   .hero .intro { position: relative; top: -49px; } /* the Figma column sits 49px above the middle */
   h1 { font-size: 52px; line-height: 54.6px; letter-spacing: -1.3px; }
@@ -322,7 +318,7 @@ footer p a { color: var(--text-2); }
     <div class="stage">
       <div class="window">
         <div class="titlebar"><img class="mark" src="img/clipster-mark-12.svg" alt="" width="12" height="12"><span>Destiny 2 2026.09.24 - 18.05.36.04.DVR_edit.mp4 · 1440p · 120 fps · AV1 — Clipster</span><img class="ctl" src="img/win-min.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-max.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-close.svg" alt="" width="23" height="16"></div>
-        <video class="clip" muted loop playsinline preload="none" poster="video/clip-poster.webp" width="2560" height="1440" aria-label="Seven seconds of Destiny 2 gameplay playing in Clipster at 2560 by 1440 and 120 frames per second.">
+        <video class="clip" data-play muted loop playsinline preload="none" poster="video/clip-poster.webp" width="2560" height="1440" aria-label="Seven seconds of Destiny 2 gameplay playing in Clipster at 2560 by 1440 and 120 frames per second.">
           <source src="video/clip-av1.mp4" type='video/mp4; codecs="av01.0.13M.08"'>
           <source src="video/clip-h264.mp4" type='video/mp4; codecs="avc1.640034"'>
         </video>
@@ -333,18 +329,15 @@ footer p a { color: var(--text-2); }
 
   <section class="feature" id="trim">
     <div class="text">
-      <h2>Trim in two drags</h2>
+      <h2>Save a 30-second 4K trim in under a second</h2>
+      <p>Clipster copies your video instead of re-encoding it, so there is almost no wait. Quality stays identical and the original stays untouched.</p>
       <p>Click <b>Trim</b> and drag either end, or nudge it a second at a time. Press <span class="kbd">Enter</span> to save.</p>
-      <p>It copies your video instead of re-encoding, so quality stays identical and the original stays untouched.</p>
     </div>
-    <div class="stage quiet">
-      <div class="window">
-        <div class="titlebar"><img class="mark" src="img/clipster-mark-12.svg" alt="" width="12" height="12"><span>Market run.mp4 · 720p · 24 fps · H.264 — Clipster</span><img class="ctl" src="img/win-min.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-max.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-close.svg" alt="" width="23" height="16"></div>
-        <picture>
-          <source media="(max-width: 560px)" srcset="img/trim-drag-close.webp" width="1200" height="240">
-          <img src="img/trim-drag-1320.webp" srcset="img/trim-drag-1320.webp 1320w, img/trim-drag-2640.webp 2640w" sizes="(min-width: 1100px) calc(737 / 1512 * 100vw), calc(100vw - 68px)" width="2640" height="1644" alt="A quick trim: a blue selection on the seek bar, its end being dragged with a time tooltip, and Save trim in the bar." loading="lazy" decoding="async">
-        </picture>
-      </div>
+    <div class="window">
+      <div class="titlebar"><img class="mark" src="img/clipster-mark-12.svg" alt="" width="12" height="12"><span>Destiny 2 2026.09.24 - 18.05.36.04.DVR_edit.mp4 · 1440p · 120 fps · AV1 — Clipster</span><img class="ctl" src="img/win-min.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-max.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-close.svg" alt="" width="23" height="16"></div>
+      <video class="demo" data-play muted loop playsinline preload="none" poster="video/demo-trim.webp" width="1440" height="916" aria-label="Clipster trimming the Destiny 2 clip: Trim is pressed, both ends of the blue selection are dragged in around the rocket volleys, the selection plays, and Save trim is pressed.">
+        <source src="video/demo-trim.mp4" type='video/mp4; codecs="avc1.640032"'>
+      </video>
     </div>
   </section>
 
@@ -353,14 +346,11 @@ footer p a { color: var(--text-2); }
       <h2>Loop what you just watched</h2>
       <p>Click <b>Loop</b> to replay the last few seconds up to where you are. Drag the yellow ends to adjust it.</p>
     </div>
-    <div class="stage quiet">
-      <div class="window">
-        <div class="titlebar"><img class="mark" src="img/clipster-mark-12.svg" alt="" width="12" height="12"><span>Market run.mp4 · 720p · 24 fps · H.264 — Clipster</span><img class="ctl" src="img/win-min.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-max.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-close.svg" alt="" width="23" height="16"></div>
-        <picture>
-          <source media="(max-width: 560px)" srcset="img/loop-close.webp" width="1200" height="240">
-          <img src="img/loop-1320.webp" srcset="img/loop-1320.webp 1320w, img/loop-2640.webp 2640w" sizes="(min-width: 1100px) calc(737 / 1512 * 100vw), calc(100vw - 68px)" width="2640" height="1644" alt="A yellow loop on the seek bar, ending at the playhead, with the Loop button lit." loading="lazy" decoding="async">
-        </picture>
-      </div>
+    <div class="window">
+      <div class="titlebar"><img class="mark" src="img/clipster-mark-12.svg" alt="" width="12" height="12"><span>Destiny 2 2026.09.24 - 18.05.36.04.DVR_edit.mp4 · 1440p · 120 fps · AV1 — Clipster</span><img class="ctl" src="img/win-min.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-max.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-close.svg" alt="" width="23" height="16"></div>
+      <video class="demo" data-play muted loop playsinline preload="none" poster="video/demo-loop.webp" width="1440" height="916" aria-label="Clipster looping: Loop is pressed during the super, then the yellow loop's start is dragged back a couple of seconds while it replays.">
+        <source src="video/demo-loop.mp4" type='video/mp4; codecs="avc1.640032"'>
+      </video>
     </div>
   </section>
 
@@ -369,14 +359,11 @@ footer p a { color: var(--text-2); }
       <h2>Split a long video into parts</h2>
       <p>Press <span class="kbd">P</span> to split a video into equal parts or fixed chunks like <b>30m</b> or <b>1:30:00</b>. Each part saves losslessly next to the original.</p>
     </div>
-    <div class="stage quiet">
-      <div class="window">
-        <div class="titlebar"><img class="mark" src="img/clipster-mark-12.svg" alt="" width="12" height="12"><span>Market run.mp4 · 720p · 24 fps · H.264 — Clipster</span><img class="ctl" src="img/win-min.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-max.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-close.svg" alt="" width="23" height="16"></div>
-        <picture>
-          <source media="(max-width: 560px)" srcset="img/split-close.webp" width="1200" height="900">
-          <img src="img/split-1320.webp" srcset="img/split-1320.webp 1320w, img/split-2640.webp 2640w" sizes="(min-width: 1100px) calc(737 / 1512 * 100vw), calc(100vw - 68px)" width="2640" height="1644" alt="The Split dialog: four equal parts, each with its start, end and length." loading="lazy" decoding="async">
-        </picture>
-      </div>
+    <div class="window">
+      <div class="titlebar"><img class="mark" src="img/clipster-mark-12.svg" alt="" width="12" height="12"><span>Destiny 2 2026.09.24 - 18.05.36.04.DVR_edit.mp4 · 1440p · 120 fps · AV1 — Clipster</span><img class="ctl" src="img/win-min.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-max.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-close.svg" alt="" width="23" height="16"></div>
+      <video class="demo" data-play muted loop playsinline preload="none" poster="video/demo-split.webp" width="1440" height="916" aria-label="Clipster splitting the clip: the Split dialog opens, the count goes up to five equal parts, and the five videos are saved.">
+        <source src="video/demo-split.mp4" type='video/mp4; codecs="avc1.640032"'>
+      </video>
     </div>
   </section>
 
@@ -386,14 +373,11 @@ footer p a { color: var(--text-2); }
       <p>Click <b>Edit</b> for a full timeline: slow motion or speed-up, zooms, freeze frames, volume, and your own sound effects. Drag on the timeline or type exact numbers.</p>
       <p>Volume and sound edits copy the video untouched. Visual effects encode on your GPU when available and keep 10-bit HDR intact.</p>
     </div>
-    <div class="stage quiet">
-      <div class="window">
-        <div class="titlebar"><img class="mark" src="img/clipster-mark-12.svg" alt="" width="12" height="12"><span>Market run.mp4 · 720p · 24 fps · H.264 — Clipster</span><img class="ctl" src="img/win-min.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-max.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-close.svg" alt="" width="23" height="16"></div>
-        <picture>
-          <source media="(max-width: 560px)" srcset="img/edit-close.webp" width="1320" height="720">
-          <img src="img/edit-1320.webp" srcset="img/edit-1320.webp 1320w, img/edit-2640.webp 2640w" sizes="(min-width: 1100px) calc(737 / 1512 * 100vw), calc(100vw - 68px)" width="2640" height="1680" alt="The editor: the video above a timeline with rows for Trim, Amplitude, Zoom, Speed, Freeze and Sounds." loading="lazy" decoding="async">
-        </picture>
-      </div>
+    <div class="window">
+      <div class="titlebar"><img class="mark" src="img/clipster-mark-12.svg" alt="" width="12" height="12"><span>Destiny 2 2026.09.24 - 18.05.36.04.DVR_edit.mp4 · 1440p · 120 fps · AV1 — Clipster</span><img class="ctl" src="img/win-min.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-max.svg" alt="" width="23" height="16"><img class="ctl" src="img/win-close.svg" alt="" width="23" height="16"></div>
+      <video class="demo" data-play muted loop playsinline preload="none" poster="video/demo-edit.webp" width="1440" height="916" aria-label="The editor: a slow-motion section is added at the playhead on the Speed row, then the clip plays through it in slow motion.">
+        <source src="video/demo-edit.mp4" type='video/mp4; codecs="avc1.640032"'>
+      </video>
     </div>
   </section>
 
@@ -432,30 +416,37 @@ footer p a { color: var(--text-2); }
     <a href="https://github.com/NoahHendrickson/quickcut/issues">Report a problem</a>
   </div>
   <p>Clipster was called QuickCut through 1.5.3. Uses <a href="https://ffmpeg.org/">FFmpeg</a>, set in Cinnabar Interface.</p>
-  <p>Footage: Destiny 2, game © Bungie. Screenshots: <a href="https://durian.blender.org">Sintel</a>, © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</p>
+  <p>Footage: Destiny 2, game © Bungie.</p>
 </footer>
 
 <script>
-// The clip only loads and plays once a fifth of it is on screen, and never for viewers who prefer reduced motion:
-// they (and anyone without scripts) see its first frame.
+// Videos load and play only on screen, one at a time: whichever is most in view plays (from its start, so an
+// edit is seen from the beginning) and the rest pause. Viewers who prefer reduced motion, and anyone without
+// scripts, see each video's poster, and nothing is downloaded.
 (function () {
-  var clip = document.querySelector('.clip');
-  if (!clip || !('IntersectionObserver' in window)) return;
+  var videos = [].slice.call(document.querySelectorAll('video[data-play]'));
+  if (!videos.length || !('IntersectionObserver' in window)) return;
   var calm = window.matchMedia('(prefers-reduced-motion: reduce)');
-  var near = false;
-  function update() {
-    if (near && !calm.matches) {
-      var p = clip.play();
-      if (p && p.catch) p.catch(function () {});
-    } else {
-      clip.pause();
-    }
+  var seen = new Map();
+  var current = null;
+  function pick() {
+    var best = null, most = 0.35;
+    if (!calm.matches) videos.forEach(function (v) { var r = seen.get(v) || 0; if (r > most) { best = v; most = r; } });
+    if (best === current) return;
+    if (current) current.pause();
+    current = best;
+    if (!best) return;
+    best.preload = 'auto';
+    try { best.currentTime = 0; } catch (e) {}
+    var p = best.play();
+    if (p && p.catch) p.catch(function () {});
   }
-  new IntersectionObserver(function (entries) {
-    near = entries[entries.length - 1].intersectionRatio >= 0.2;
-    update();
-  }, { threshold: [0, 0.2] }).observe(clip);
-  if (calm.addEventListener) calm.addEventListener('change', update);
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { seen.set(e.target, e.intersectionRatio); });
+    pick();
+  }, { threshold: [0, 0.2, 0.35, 0.5, 0.65, 0.8, 1] });
+  videos.forEach(function (v) { io.observe(v); });
+  if (calm.addEventListener) calm.addEventListener('change', function () { if (current) current.pause(); current = null; pick(); });
 })();
 </script>
 </body>
