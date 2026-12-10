@@ -66,6 +66,8 @@
     <main id="stage">
       <div id="vframe">
         <video id="video" preload="auto" playsinline></video>
+        <!-- The sound of a video with several audio tracks, mixed (the video only plays the first): see app.js -->
+        <audio id="mix-audio" preload="auto" hidden></audio>
         <div id="zoom-box" hidden title="Drag to choose what to zoom into"><i class="anchor"></i><span id="zoom-box-label"></span></div>
       </div>
       <!-- Home: shown until a video is open -->
@@ -256,6 +258,7 @@
           </div>
           <div class="row" id="advanced" hidden>
             <label class="check"><input type="checkbox" id="exact" /> Exact start frame (re-encodes the video)</label>
+            <label class="check" title="Off: the audio tracks are mixed into one, which every player (and Discord) plays. On: they stay separate tracks, as in the original; most players only play the first."><input type="checkbox" id="keep-tracks" /> Keep audio tracks separate</label>
             <label class="sfield">Quality
               <select id="set-quality">
                 <option value="high">Visually lossless</option>

@@ -5,6 +5,8 @@
 //                             The start snaps to the keyframe at/before the in-point.
 //   * Trim + sound effects -> video stream copied untouched, only audio re-encoded.
 //   * Slow motion / exact  -> video re-encoded at near-lossless quality, on the GPU if possible.
+//   * Several audio tracks -> mixed into one (most players and Discord only play the first),
+//                             video still copied; or kept as they are (edit.keepTracks).
 
 export const ENCODERS = {
   h264: { nvenc: 'h264_nvenc', amf: 'h264_amf', qsv: 'h264_qsv', cpu: 'libx264' },
@@ -29,6 +31,29 @@ const COPY_EXTS = ['mp4', 'mov', 'm4v', 'mkv', 'webm', 'ts', 'm2ts', 'mts'];
 const EPS = 0.001;
 
 const fmt = (n) => (Math.round(n * 1e6) / 1e6).toString();
+
+/**
+ * A track's name, as ffprobe reports it: a title (MKV, or set by other tools), `name` (an MP4
+ * track title) or the MP4 handler name, which is where rewind writes "Mix", "Game", "Mic"...
+ */
+function trackName(stream) {
+  const tags = Object.fromEntries(Object.entries(stream.tags || {}).map(([k, v]) => [k.toLowerCase(), v]));
+  return String(tags.title ?? tags.name ?? tags.handler_name ?? '').trim();
+}
+
+/**
+ * Which audio tracks make up a video's sound (indexes among its audio tracks): what the preview
+ * plays, the default export mixes and the waveform shows. Normally all of them: recorders like
+ * rewind put each sound on exactly one track ("Game", "PC sound", "Mic"). But a track named
+ * "Mix" next to others already contains them (older rewind clips: Mix + Game + Mic), so then
+ * it's that track alone; mixing them all would play the game and the mic twice.
+ */
+export function soundTracks(src) {
+  const n = src.audioCount || 0;
+  const mix = (src.audioNames || []).findIndex((name) => /^mix$/i.test(String(name || '').trim()));
+  if (n > 1 && mix >= 0 && mix < n) return [mix];
+  return Array.from({ length: n }, (_, i) => i);
+}
 
 /** Summarise ffprobe JSON into what the editor needs. */
 export function parseProbe(json) {
@@ -65,6 +90,7 @@ export function parseProbe(json) {
     audioCount: audio.length,
     audioCodec: audio[0] ? audio[0].codec_name : null,
     audioCodecs: audio.map((a) => a.codec_name),
+    audioNames: audio.map(trackName),
     sampleRate: audio[0] ? Number(audio[0].sample_rate) || 48000 : 48000,
     // MP4/MOV seek by PTS. For other containers ffmpeg pulls the seek point back
     // ~0.13s when the video has B-frames, so lossless cuts must aim a bit later.
@@ -207,9 +233,12 @@ export function snapToKeyframe(keyframes, t) {
 /**
  * Work out how an export will be done.
  * edit = { inT, outT, exact, keyframeIn, slow:{enabled,start,end,speed,muteAudio},
- *          sfx:[{path,at,volume}], origVolume, zooms, freezes:[{at, hold}] }
+ *          sfx:[{path,at,volume}], origVolume, zooms, freezes:[{at, hold}], keepTracks }
  * A freeze holds the frame at source time `at` for `hold` seconds (with silence),
  * then carries on: it adds time to the video.
+ * A source with several audio tracks gets one track with all of its sound (see soundTracks),
+ * unless keepTracks: then they stay as they are when the sound is copied (sound effects,
+ * volume, speed and freezes still need them mixed into one).
  */
 export function planExport(src, edit) {
   const slowOn =
@@ -278,9 +307,18 @@ export function planExport(src, edit) {
     .filter((s) => s.at >= start - 1e-6 && s.outAt < outDuration - 0.01 && s.volume > 0);
 
   const origVolume = edit.origVolume ?? 1;
+  // Several tracks into one, as players and Discord only play the first: a mix of the
+  // tracks that make up the sound, or the one "Mix" track that already has them all.
+  const tracks = soundTracks(src);
+  const oneTrack = src.audioCount > 1 && !edit.keepTracks;
   const audioProcessed =
-    sfx.length > 0 || Math.abs(origVolume - 1) > 1e-6 || ((slowOn || freezes.length > 0) && src.audioCount > 0);
-  const mergesTracks = audioProcessed && src.audioCount > 1;
+    sfx.length > 0 || Math.abs(origVolume - 1) > 1e-6 || ((slowOn || freezes.length > 0) && src.audioCount > 0) ||
+    (oneTrack && tracks.length > 1);
+  // The source audio tracks that become the export's one sound track (copied when it's a single
+  // track and nothing changes its sound, like a "Mix" track); null: every track copied as it is.
+  const audioTracks = src.audioCount === 0 ? [] : !audioProcessed && !oneTrack ? null : tracks;
+  const mixesTracks = !!audioTracks && audioTracks.length > 1;
+  const mixTrackOnly = !!audioTracks && src.audioCount > 1 && audioTracks.length === 1;
 
   let ext = (src.ext || 'mp4').toLowerCase();
   if (copyVideo) {
@@ -291,23 +329,31 @@ export function planExport(src, edit) {
     ext = ext === 'mkv' ? 'mkv' : ext === 'mov' ? 'mov' : 'mp4';
   }
 
+  // Only mixing the tracks: nothing else changes the sound.
+  const onlyMixing = mixesTracks && sfx.length === 0 && Math.abs(origVolume - 1) <= 1e-6 && !slowOn && freezes.length === 0;
   let mode, summary;
   if (copyVideo && !audioProcessed) {
     mode = 'copy';
-    summary = 'Lossless: video and audio copied untouched';
+    summary = mixTrackOnly ? 'Lossless: video and the Mix audio track copied untouched' : 'Lossless: video and audio copied untouched';
   } else if (copyVideo) {
     mode = 'copy-video';
-    summary = 'Lossless video (copied untouched), audio remixed';
+    summary = onlyMixing ? `Lossless video (copied untouched), ${audioTracks.length} audio tracks mixed into one`
+      : 'Lossless video (copied untouched), audio remixed';
   } else {
     mode = 'reencode';
     summary = `High-quality re-encode (${reasons.join(' + ') || 'required'})`;
   }
+  if (mode !== 'copy-video' || !onlyMixing) {
+    if (mixesTracks) summary += `; ${audioTracks.length} audio tracks mixed into one`;
+    else if (mixTrackOnly && audioProcessed) summary += '; sound from the Mix audio track';
+  }
+  if (src.audioCount > 1 && !audioTracks) summary += `; ${src.audioCount} audio tracks kept separate`;
 
   return {
     // Zooms relative to the output's start (before any slow-mo is applied).
     zooms: zoomsIn.map((z) => ({ ...z, start: z.start - start, end: z.end - start })),
     mode, summary, reasons, start, dur, outDuration, segments, sfx, ext,
-    audioProcessed, mergesTracks, origVolume, slowOn,
+    audioProcessed, audioTracks, mixesTracks, mixTrackOnly, onlyMixing, origVolume, slowOn,
     freezes, segmented: slowOn || freezes.length > 0, mapTime,
     muteSlow: slowOn && !!edit.slow.muteAudio,
     snapDelta: copyVideo ? edit.inT - start : 0,
@@ -326,14 +372,18 @@ export function planExport(src, edit) {
 function audioGraph(src, plan, audioInput, sfxInputBase) {
   const g = [];
   let label;
+  const tracks = plan.audioTracks || [];
   if (src.audioCount === 0) {
     g.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${fmt(plan.outDuration)}[abase]`);
     label = 'abase';
-  } else if (src.audioCount === 1) {
-    label = `${audioInput}:a:0`;
+  } else if (tracks.length === 1) {
+    label = `${audioInput}:a:${tracks[0]}`;
   } else {
-    const ins = Array.from({ length: src.audioCount }, (_, i) => `[${audioInput}:a:${i}]`).join('');
-    g.push(`${ins}amix=inputs=${src.audioCount}:duration=longest:normalize=0[amerged]`);
+    // amix ignores when each input starts, so a track that starts late (after the cut's start)
+    // is padded with silence first. And each goes to stereo: amix takes one layout for all
+    // its inputs, and a mono mic next to stereo game sound would turn the whole mix mono.
+    tracks.forEach((t, i) => g.push(`[${audioInput}:a:${t}]aresample=async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo[am${i}]`));
+    g.push(`${tracks.map((_, i) => `[am${i}]`).join('')}amix=inputs=${tracks.length}:duration=longest:normalize=0[amerged]`);
     label = 'amerged';
   }
 
@@ -366,10 +416,13 @@ function audioGraph(src, plan, audioInput, sfxInputBase) {
   }
 
   if (plan.sfx.length) {
-    const mixIns = [`[${label}]`];
+    // In stereo, like the tracks above: a mono sound effect would otherwise make it all mono.
+    const stereo = 'aformat=sample_rates=48000:channel_layouts=stereo';
+    g.push(`[${label}]${stereo}[abase2]`);
+    const mixIns = ['[abase2]'];
     plan.sfx.forEach((s, i) => {
       const ms = Math.max(0, Math.round(s.outAt * 1000));
-      g.push(`[${sfxInputBase + i}:a]volume=${fmt(s.volume)},adelay=${ms}:all=1[sfx${i}]`);
+      g.push(`[${sfxInputBase + i}:a]${stereo},volume=${fmt(s.volume)},adelay=${ms}:all=1[sfx${i}]`);
       mixIns.push(`[sfx${i}]`);
     });
     g.push(`${mixIns.join('')}amix=inputs=${mixIns.length}:duration=first:dropout_transition=0:normalize=0[aout]`);
@@ -466,6 +519,7 @@ export function buildExportArgs(src, plan, opts) {
 
   if (src.hasVideo) args.push('-map', vMap);
   if (aMap) args.push('-map', aMap);
+  else if (plan.audioTracks && plan.audioTracks.length === 1) args.push('-map', `0:a:${plan.audioTracks[0]}`); // e.g. the Mix track
   else if (src.audioCount > 0) args.push('-map', '0:a?');
 
   if (plan.mode === 'reencode') {

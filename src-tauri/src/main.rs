@@ -566,30 +566,51 @@ fn strip_piece(path: &str, times: &[f64], height: u32, piece: &Path) -> CmdResul
     Err("no thumbnail frame".into())
 }
 
-/// Audio waveform of the whole video (all tracks mixed) as a transparent PNG,
+/// The start of a filter graph that mixes a video's audio `tracks` (indexes among its audio
+/// tracks: soundTracks in ffargs.js) into one stereo sound, open for the next filter. amix
+/// ignores when each input starts, so a track that starts late is padded with silence first;
+/// and each goes to stereo, as amix takes one layout for all inputs and a mono mic would
+/// otherwise make the whole mix mono. (The same as the export's mix in ffargs.js.)
+fn mix_graph(tracks: &[u32]) -> String {
+    match tracks {
+        [t] => format!("[0:a:{t}]"),
+        _ => {
+            let mut g: String = tracks
+                .iter()
+                .enumerate()
+                .map(|(i, t)| format!("[0:a:{t}]aresample=async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo[m{i}];"))
+                .collect();
+            g.extend((0..tracks.len()).map(|i| format!("[m{i}]")));
+            g.push_str(&format!("amix=inputs={}:duration=longest:normalize=0,", tracks.len()));
+            g
+        }
+    }
+}
+
+/// A cache file's name for `path` (its size and modified time too, so an edited file gets a new one).
+fn cache_key(path: &str, extra: impl Hash) -> CmdResult<String> {
+    let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
+    let mut h = DefaultHasher::new();
+    (path, meta.len(), extra).hash(&mut h);
+    if let Ok(m) = meta.modified() {
+        m.hash(&mut h);
+    }
+    Ok(format!("{:016x}", h.finish()))
+}
+
+/// Audio waveform of the whole video (its sound tracks mixed: `tracks`) as a transparent PNG,
 /// used to show loudness under the filmstrip. Cached. None if there's no audio.
 #[tauri::command]
-async fn waveform(path: String, tracks: u32, width: u32, height: u32) -> CmdResult<Option<String>> {
+async fn waveform(path: String, tracks: Vec<u32>, width: u32, height: u32) -> CmdResult<Option<String>> {
     blocking(move || {
-        if tracks == 0 {
+        if tracks.is_empty() {
             return Ok(None);
         }
-        let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
-        let mut h = DefaultHasher::new();
-        (&path, meta.len(), tracks, width, height).hash(&mut h);
-        if let Ok(m) = meta.modified() {
-            m.hash(&mut h);
-        }
-        let out = cache_dir()?.join(format!("wave-{:016x}.png", h.finish()));
+        let out = cache_dir()?.join(format!("wave-{}.png", cache_key(&path, (&tracks, width, height))?));
         if cache_hit(&out) {
             return Ok(Some(out.to_string_lossy().to_string()));
         }
-        let mix = if tracks > 1 {
-            let ins: String = (0..tracks).map(|i| format!("[0:a:{i}]")).collect();
-            format!("{ins}amix=inputs={tracks}:normalize=0,")
-        } else {
-            "[0:a:0]".to_string()
-        };
+        let mix = mix_graph(&tracks);
         let graph = format!(
             "{mix}aformat=channel_layouts=mono,showwavespic=s={width}x{height}:colors=white:scale=sqrt:draw=full:filter=peak"
         );
@@ -603,6 +624,76 @@ async fn waveform(path: String, tracks: u32, width: u32, height: u32) -> CmdResu
         Ok(Some(out.to_string_lossy().to_string()))
     })
     .await
+}
+
+/// The ffmpeg run making a preview sound (`mixed_audio`), while there is one. Separate from
+/// `AppState::job` so it never stops an export, or an export it.
+static MIX_JOB: Mutex<Option<Job>> = Mutex::new(None);
+static NEXT_MIX: AtomicU64 = AtomicU64::new(1);
+
+/// The sound of a video with several audio tracks for the preview, as one AAC .m4a in the
+/// preview cache: the webview's <video> only plays a file's first audio track. `tracks` are the
+/// ones that make up its sound (soundTracks in ffargs.js). Its time 0 is the video's (the
+/// page plays it next to the muted video), so silence fills in if the sound starts late.
+/// Asking for another one stops one still being made.
+#[tauri::command]
+async fn mixed_audio(path: String, tracks: Vec<u32>) -> CmdResult<String> {
+    if tracks.is_empty() {
+        return Err("no audio".into());
+    }
+    let dir = cache_dir()?;
+    let out = dir.join(format!("mix-{}.m4a", cache_key(&path, ("mix1", &tracks))?));
+    if cache_hit(&out) {
+        return Ok(out.to_string_lossy().to_string());
+    }
+    let id = NEXT_MIX.fetch_add(1, Ordering::Relaxed);
+    let made = blocking({
+        let out = out.clone();
+        move || {
+            write_cached(&out, |part| {
+                let graph = format!("{}aresample=async=1:first_pts=0[a]", mix_graph(&tracks));
+                let mut c = tool("ffmpeg");
+                c.args(["-v", "error", "-y", "-nostdin", "-i"]).arg(&path);
+                c.args(["-vn", "-sn", "-dn", "-filter_complex", &graph, "-map", "[a]"]);
+                c.args(["-c:a", "aac", "-b:a", "192k", "-ac", "2", "-movflags", "+faststart"]).arg(part);
+                run_job(&MIX_JOB, id, c, part)
+            })
+        }
+    })
+    .await;
+    made.map(|_| out.to_string_lossy().to_string())
+}
+
+/// Run `c` as job `id` in `slot` (stopping the job there before it) and wait for it to finish:
+/// Err("cancelled") if another job replaces it or it's stopped. `output` is removed on quit.
+fn run_job(slot: &Mutex<Option<Job>>, id: u64, mut c: Command, output: &Path) -> CmdResult<()> {
+    let mut child = c
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Couldn't start ffmpeg ({e})"))?;
+    let mut stderr = child.stderr.take().unwrap();
+    // Drained on its own thread so ffmpeg never blocks on a full pipe.
+    let err_thread = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = stderr.read_to_string(&mut s);
+        s
+    });
+    if let Some(old) = slot.lock().unwrap().replace(Job { id, child, output: Some(output.to_path_buf()) }) {
+        stop_job(old);
+    }
+    let end = loop {
+        if let Some(end) = poll_job(slot, id) {
+            break end;
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    };
+    let err = err_thread.join().unwrap_or_default();
+    match end {
+        JobEnd::Exited(s) if s.success() => Ok(()),
+        JobEnd::Stopped => Err("cancelled".into()),
+        _ => Err(if err.trim().is_empty() { "ffmpeg failed".into() } else { err.trim().to_string() }),
+    }
 }
 
 /// The files the app has said it will write (`output_path`, `temp_output_path`): the
@@ -1123,6 +1214,7 @@ fn main() {
             commit_proxy,
             filmstrip,
             waveform,
+            mixed_audio,
             remove_file,
             sibling_videos,
             folder_videos,
@@ -1152,8 +1244,8 @@ fn main() {
             // background without us) and don't leave its half-written file behind.
             if let tauri::RunEvent::Exit = event {
                 let state = app.state::<AppState>();
-                let job = state.job.lock().unwrap().take();
-                if let Some(out) = job.and_then(stop_job) {
+                let jobs = [state.job.lock().unwrap().take(), MIX_JOB.lock().unwrap().take()];
+                for out in jobs.into_iter().flatten().filter_map(stop_job) {
                     let _ = std::fs::remove_file(out);
                 }
             }
@@ -1327,6 +1419,76 @@ mod tests {
             .filter(|e| e.file_name().to_string_lossy().ends_with(".nut"))
             .collect();
         assert!(leftovers.is_empty(), "the pieces are removed");
+    }
+
+    /// When a 1 kHz beep starts in `file` (seconds), and how many audio streams and channels it has.
+    fn beep_and_layout(file: &Path) -> (f64, String) {
+        let mut c = tool("ffmpeg");
+        c.args(["-hide_banner", "-nostats", "-i"]).arg(file);
+        c.args(["-map", "0:a:0", "-af", "highpass=f=600,silencedetect=n=-40dB:d=0.05", "-f", "null", "-"]);
+        let out = c.output().unwrap();
+        let log = String::from_utf8_lossy(&out.stderr);
+        let beep = log.split("silence_end: ").nth(1).and_then(|s| s.split_whitespace().next()).and_then(|s| s.parse().ok()).unwrap_or(-1.0);
+        let mut p = tool("ffprobe");
+        p.args(["-v", "error", "-show_entries", "stream=codec_name,channels", "-of", "csv=p=0"]).arg(file);
+        (beep, run_capture(p).unwrap().trim().replace('\n', " "))
+    }
+
+    /// The preview sound of a clip with several tracks: one stereo AAC track with all of them in
+    /// it (a mono one too), lined up with the video even when the sound starts after the picture.
+    #[test]
+    fn mixed_audio_mixes_the_tracks_on_the_video_clock() {
+        let dir = fresh_dir("qc-mix-test");
+        let src = dir.join("tracks.mp4");
+        // Track 1: quiet 300 Hz all along. Track 2 (mono): a 1 kHz beep 1.0 s into the track,
+        // which itself starts 0.5 s after the video: so 1.5 s on the video's clock.
+        let mut c = tool("ffmpeg");
+        c.args(["-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=320x180:r=30:d=4"]);
+        c.args(["-f", "lavfi", "-i", "sine=f=300:r=48000:d=4,volume=0.1"]);
+        c.args(["-itsoffset", "0.5", "-f", "lavfi", "-i", "sine=f=1000:r=48000:d=3:samples_per_frame=48,volume='between(t,1,2)':eval=frame"]);
+        c.args(["-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "libx264", "-c:a", "aac", "-ac:a:0", "2", "-ac:a:1", "1"]);
+        c.arg(&src);
+        run_capture(c).expect("ffmpeg makes the test video");
+        let path = src.to_string_lossy().to_string();
+
+        let got = tauri::async_runtime::block_on(mixed_audio(path.clone(), vec![0, 1])).unwrap();
+        let got = PathBuf::from(got);
+        assert!(got.starts_with(cache_dir().unwrap()) && got.extension().unwrap() == "m4a");
+        let (beep, layout) = beep_and_layout(&got);
+        assert_eq!(layout, "aac,2", "one stereo AAC track");
+        assert!((beep - 1.5).abs() < 0.012, "the beep plays at 1.5 s on the video's clock, got {beep}");
+        // The same request is served from the cache.
+        assert_eq!(tauri::async_runtime::block_on(mixed_audio(path.clone(), vec![0, 1])).unwrap(), got.to_string_lossy());
+        // Just the second track (as for the Mix track of an old clip).
+        let only = tauri::async_runtime::block_on(mixed_audio(path, vec![1])).unwrap();
+        assert_ne!(only, got.to_string_lossy());
+        assert!((beep_and_layout(Path::new(&only)).0 - 1.5).abs() < 0.012);
+        for f in [got, PathBuf::from(only)] {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+
+    /// Opening another clip while the last one's sound is still being mixed stops that one.
+    #[cfg(unix)]
+    #[test]
+    fn a_newer_mix_stops_the_one_before() {
+        static SLOT: Mutex<Option<Job>> = Mutex::new(None);
+        let sleeper = || {
+            let mut c = Command::new("sleep");
+            c.arg("30");
+            c
+        };
+        let first = std::thread::spawn(move || run_job(&SLOT, 1, sleeper(), Path::new("/nonexistent")));
+        while SLOT.lock().unwrap().is_none() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let second = std::thread::spawn(move || {
+            let mut c = Command::new("true");
+            c.arg("x");
+            run_job(&SLOT, 2, c, Path::new("/nonexistent"))
+        });
+        assert_eq!(first.join().unwrap(), Err("cancelled".to_string()));
+        assert_eq!(second.join().unwrap(), Ok(()));
     }
 
     #[cfg(unix)]

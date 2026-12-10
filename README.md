@@ -29,6 +29,9 @@ Clipster checks for updates when it starts. When there's a new version, a **New 
 | Trim / split | Video and audio stream-copied | Bit-for-bit identical |
 | Sound effects / volume | Video copied, audio remixed | Video untouched |
 | Speed change (slow-mo or speed-up) / zoom / freeze frame / exact start | Re-encoded on your GPU (NVIDIA/AMD/Intel) or CPU | Visually lossless; 10-bit/HDR stays 10-bit |
+| Several audio tracks (game, mic, ...) | Mixed into one AAC track (video still copied); Advanced > Keep audio tracks separate keeps them as they are | Video untouched |
+
+A clip that already has a track named "Mix" next to others (older Clipster and recorder exports) uses just that track for the preview, the waveform and the mixed export, so nothing is heard twice. `soundTracks` in `src/ffargs.js` makes that choice for all of them.
 
 ## Development
 
@@ -36,8 +39,10 @@ Tauri 2 (Rust) + plain HTML/JS UI, driving ffmpeg.
 
 - `src/ffargs.js`: all ffmpeg command building (pure, unit-tested)
 - `src/app.js`, `src/index.html`, `src/style.css`: the UI
-- `src-tauri/src/main.rs`: commands (probe, keyframes, thumbnails, waveform, export runner, ffmpeg setup, updates)
+- `src-tauri/src/main.rs`: commands (probe, keyframes, thumbnails, waveform, mixed preview sound, export runner, ffmpeg setup, updates)
 - `src-tauri/src/server.rs`: localhost range-request server that streams big videos to the preview
+
+The webview's `<video>` only plays a file's first audio track. For a file with several, `mixed_audio` mixes them into a small audio-only `.m4a` in the preview cache, and the hidden `#mix-audio` element plays it while the video plays muted. It follows the video's play, pause, seek and speed, and the frame loop jumps it back whenever it is more than 40 ms off. Until the file is ready, the video plays its own first track.
 
 ```sh
 npm install

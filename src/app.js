@@ -1,7 +1,7 @@
 import {
   parseProbe, planExport, buildExportArgs, buildProxyArgs, pickEncoder, snapToKeyframe,
   ENCODER_CANDIDATES, ENCODERS, VENDOR_LABEL, formatTime, parseTime,
-  evenSplitPoints, nearestKeyframe, partsFromPoints, zoomAt, zoomRamp, parseDuration, fixedSplitPoints, canExactCopy,
+  evenSplitPoints, nearestKeyframe, partsFromPoints, zoomAt, zoomRamp, parseDuration, fixedSplitPoints, canExactCopy, soundTracks,
 } from './ffargs.js';
 
 const T = window.__TAURI__;
@@ -28,7 +28,8 @@ const describeSpeed = (v) =>
 // State
 // ---------------------------------------------------------------------------
 const settings = Object.assign(
-  { quality: 'high', encoder: 'auto', outDir: '', suffix: '_edit', previewVolume: 1, lastDir: '' },
+  // keepTracks: exports keep a video's audio tracks as they are, instead of mixing them into one.
+  { quality: 'high', encoder: 'auto', outDir: '', suffix: '_edit', previewVolume: 1, lastDir: '', keepTracks: false },
   JSON.parse(localStorage.getItem('qc.settings') || '{}'),
 );
 const saveSettings = () => localStorage.setItem('qc.settings', JSON.stringify(settings));
@@ -142,6 +143,7 @@ async function openVideo(path, { afterReplace = false } = {}) {
   rememberRecent(path);
 
   stopAllSfx();
+  mixOff();
   Object.assign(S, {
     path, info, usingProxy: false, inT: 0, outT: info.duration, sfx: [], selectedSfx: null, zooms: [], selectedZoom: null, freezes: [], selectedFreeze: null,
     origVolume: 1, exact: !canExactCopy(info), keyframeIn: null, keyframeFor: null, thumbs: null, detail: null, wave: null, confirmReplace: false,
@@ -170,6 +172,7 @@ async function openVideo(path, { afterReplace = false } = {}) {
   });
   loadFilmstrip(token);
   loadWaveform(token);
+  loadMixedSound(token);
   syncAll();
   requestKeyframe();
 }
@@ -342,7 +345,7 @@ async function loadDetail() {
 
 async function loadWaveform(token) {
   try {
-    const file = await invoke('waveform', { path: S.path, tracks: S.info.audioCount, width: 4000, height: 160 });
+    const file = await invoke('waveform', { path: S.path, tracks: soundTracks(S.info), width: 4000, height: 160 });
     if (!file || token !== S.openToken) return;
     S.wave = await invoke('media_url', { path: file });
     renderTimeline();
@@ -576,6 +579,148 @@ video.addEventListener('pause', () => {
   stopAllSfx();
 });
 
+// ---------------------------------------------------------------------------
+// The sound of videos with several audio tracks
+// ---------------------------------------------------------------------------
+// The webview's <video> only plays a file's first audio track. When there are more, the backend
+// mixes the ones that make up its sound (soundTracks: all of them, or an old clip's Mix track)
+// into one audio file in the preview cache, and the preview plays that from #mix-audio while the
+// video itself is muted. #mix-audio follows the video: it plays, pauses, seeks and changes speed
+// with it, and the frame loop checks it every frame: more than 40 ms (MIX_MAX) off, and it jumps
+// back onto the video, a little ahead for the time a jump takes (learned from the last ones),
+// until it lands within 20 ms (MIX_LAND). Until the file is ready, the
+// video plays as it always did; then the sound switches over, once the two are in step.
+const mixEl = $('#mix-audio');
+const MIX_MAX = 0.04; // seconds apart before #mix-audio jumps back onto the video
+const MIX_LAND = 0.02; // and how close a jump must land (else it tries again, up to 3 times)
+const MIX = {
+  state: 'off', // 'off' | 'pending' (following, still muted) | 'on' (it's the sound)
+  lead: 0.03, // how far ahead to jump, as a jump takes the audio a moment: learned from the jumps
+  measure: 0, // after a jump, when to measure (performance.now()); 0: measuring all along
+  jumpAt: 0,
+  learn: false, // the next measurement shows how good the lead was
+  landing: false, // a jump that hasn't landed close enough yet
+  jumps: 0, // jumps in a row that didn't land in step
+};
+/** What the preview should sound like; applySound() puts it on whichever element is the sound. */
+const sound = { volume: 1, muted: false };
+function applySound() {
+  const out = MIX.state === 'on' ? mixEl : video;
+  const quiet = MIX.state === 'on' ? video : mixEl;
+  if (out.volume !== sound.volume) out.volume = sound.volume;
+  if (out.muted !== sound.muted) out.muted = sound.muted;
+  if (!quiet.muted) quiet.muted = true;
+}
+function setSound(patch) {
+  Object.assign(sound, patch);
+  applySound();
+}
+/** Is the video really moving? (Not paused, seeking, waiting for data or holding a freeze.) */
+const videoMoving = () => !video.paused && !video.seeking && !video.ended && !S.holding && video.readyState >= 3;
+/** Jump #mix-audio onto the video (a little ahead, for the time the jump takes) and play it. */
+function mixJump() {
+  const rate = video.playbackRate;
+  mixEl.playbackRate = rate;
+  mixEl.currentTime = Math.max(0, video.currentTime + MIX.lead * rate);
+  MIX.measure = Infinity; // once it has landed and plays again (see below)
+  MIX.jumpAt = performance.now();
+  MIX.learn = true;
+  MIX.landing = true;
+  if (mixEl.paused) mixEl.play().catch(() => {});
+}
+/** Play, pause or move #mix-audio with the video (its events call this). */
+function mixFollow() {
+  if (MIX.state === 'off' || mixEl.readyState < 1) return;
+  if (videoMoving()) {
+    if (mixEl.paused) mixJump();
+    return;
+  }
+  if (!mixEl.paused) mixEl.pause();
+  // Waiting where the video is: playing from here only takes a short jump.
+  if (Math.abs(mixEl.currentTime - video.currentTime) > 0.002) mixEl.currentTime = video.currentTime;
+  if (MIX.state === 'pending') mixSwitch(); // nothing is heard while paused: switch now
+}
+for (const e of ['play', 'playing', 'pause', 'waiting', 'seeking', 'seeked', 'ended', 'emptied']) video.addEventListener(e, mixFollow);
+video.addEventListener('ratechange', () => {
+  if (MIX.state !== 'off') mixEl.playbackRate = video.playbackRate;
+});
+// After a jump, measure once it has landed and is playing (whichever comes last), and its clock has settled.
+for (const e of ['playing', 'seeked']) mixEl.addEventListener(e, () => {
+  if (MIX.measure) MIX.measure = performance.now() + 120;
+});
+/** From the frame loop while the video plays: keep #mix-audio in step. */
+function mixTick() {
+  if (!videoMoving()) return mixFollow();
+  if (mixEl.paused) return mixJump(); // e.g. a seek while playing that didn't fire 'playing'
+  const now = performance.now();
+  if (MIX.measure === Infinity && now - MIX.jumpAt > 1000) MIX.measure = now; // neither event came
+  if (mixEl.seeking || mixEl.readyState < 3 || now < MIX.measure) return;
+  const d = mixEl.currentTime - video.currentTime; // > 0: the sound is ahead
+  if (MIX.learn) {
+    MIX.learn = false;
+    MIX.lead = clamp(MIX.lead - d / (video.playbackRate || 1), 0, 0.3);
+  }
+  if (Math.abs(d) > (MIX.landing ? MIX_LAND : MIX_MAX)) {
+    // A few jumps that miss and it rests: a second if it's far off, for good if it's close.
+    if (++MIX.jumps > 3) {
+      MIX.jumps = 0;
+      MIX.landing = false;
+      MIX.measure = Math.abs(d) > MIX_MAX ? now + 1000 : 0;
+      return;
+    }
+    return mixJump();
+  }
+  MIX.landing = false;
+  // In step. (No nudging the speed to close the last few ms: every speed change makes the
+  // audio's clock stumble for a moment, more than it gains. Both run on the same clock anyway.)
+  MIX.jumps = 0;
+  MIX.measure = 0;
+  if (MIX.state === 'pending' && Math.abs(d) < 0.025) mixSwitch();
+}
+/** Make #mix-audio the sound (in the same moment the video goes quiet). */
+function mixSwitch() {
+  mixState('on');
+  applySound();
+}
+/** (Shown on the element too, as data-state, for the UI tests.) */
+function mixState(state) {
+  MIX.state = mixEl.dataset.state = state;
+}
+function mixOff() {
+  mixState('off');
+  mixEl.pause();
+  mixEl.removeAttribute('src');
+  mixEl.load();
+  applySound();
+}
+mixEl.addEventListener('error', () => {
+  if (MIX.state === 'off') return;
+  const heard = MIX.state === 'on';
+  mixOff();
+  if (heard) toast("Couldn't play the mixed sound, so you hear the first audio track only", 5000);
+});
+/** A video with several audio tracks: have them mixed, then play that (see above). */
+async function loadMixedSound(token) {
+  if (!S.info || S.info.audioCount < 2) return; // the video's own sound is all of it
+  try {
+    const file = await invoke('mixed_audio', { path: S.path, tracks: soundTracks(S.info) });
+    const url = file && token === S.openToken ? await invoke('media_url', { path: file }) : null;
+    if (!url || token !== S.openToken) return;
+    mixEl.src = url;
+    await new Promise((resolve, reject) => {
+      mixEl.addEventListener('canplay', resolve, { once: true });
+      mixEl.addEventListener('error', reject, { once: true });
+    });
+    if (token !== S.openToken) return;
+    mixState('pending');
+    MIX.jumps = 0;
+    applySound();
+    mixFollow();
+  } catch {
+    // Not mixed (or another video was opened): the video's own sound plays, as it always did.
+  }
+}
+
 let lastT = 0;
 let lastShown = -1;
 function tick() {
@@ -583,7 +728,7 @@ function tick() {
   if (S.path && !video.paused && S.mode === 'watch') {
     // Watch: raw playback at the chosen speed, looping A-B if set. No edits applied.
     if (video.playbackRate !== S.watchRate) video.playbackRate = S.watchRate;
-    if (video.muted !== !!settings.muted) video.muted = !!settings.muted;
+    if (sound.muted !== !!settings.muted) setSound({ muted: !!settings.muted });
     const { a, b } = S.loop;
     if (S.quick) {
       if (t >= S.outT && lastT < S.outT) { video.pause(); seek(S.outT); }
@@ -597,7 +742,7 @@ function tick() {
     const inSlow = S.slow.enabled && t >= S.slow.start && t < S.slow.end;
     const rate = inSlow ? S.slow.speed : 1;
     if (video.playbackRate !== rate) video.playbackRate = rate;
-    video.muted = !!settings.muted || (inSlow && S.slow.muteAudio);
+    setSound({ muted: !!settings.muted || (inSlow && S.slow.muteAudio) });
     // Sound effects the playhead just crossed
     for (const s of S.sfx) {
       if (s.at > lastT && s.at <= t && t - s.at < 0.3) playSfx(s, 0);
@@ -612,6 +757,7 @@ function tick() {
     if (span < duration() && (t > S.view.end || t < S.view.start)) setView(t - span * 0.1, t + span * 0.9);
   }
   lastT = t;
+  if (MIX.state !== 'off' && !video.paused) mixTick();
   if (S.path) S.mode === 'edit' ? applyZoomPreview(t) : applyMagnify();
   if (S.path && S.mode === 'watch' && t !== lastWatchT) renderWatchTime(t);
   if (t !== lastShown) {
@@ -648,8 +794,7 @@ const fillSlider = (el) => el.parentElement.style.setProperty('--p', (el.value -
 /** Player volume (and mute) apply in both modes; in Edit the clip's own volume scales it too. */
 function applyPreviewVolume() {
   const clip = S.mode === 'edit' ? Math.min(1, S.origVolume) : 1;
-  video.volume = clamp(settings.previewVolume * clip, 0, 1);
-  video.muted = !!settings.muted;
+  setSound({ volume: clamp(settings.previewVolume * clip, 0, 1), muted: !!settings.muted });
   const quiet = settings.muted || settings.previewVolume < 0.001;
   // One wave up to 33%, two up to 66%, then three
   $('#w-mute use').setAttribute('href', quiet ? '#i-mute' : `#i-volume-${Math.ceil(settings.previewVolume * 3)}`);
@@ -895,8 +1040,9 @@ function renderTimeline() {
   audio.classList.toggle('none', has && !hasAudio);
   audio.classList.toggle('boost', hasAudio && S.origVolume > 1.001);
   audio.classList.toggle('muted', hasAudio && S.origVolume < 0.001);
+  const mixOf = has && S.info.audioCount > 1 ? soundTracks(S.info) : [];
   $('#tl-audio-label').textContent = !has ? '' : !hasAudio ? 'No sound in this video'
-    : `Video sound${Math.abs(S.origVolume - 1) > 1e-6 ? ` · ${Math.round(S.origVolume * 100)}%` : ''}`;
+    : `Video sound${mixOf.length > 1 ? ` · ${mixOf.length} tracks` : mixOf.length ? ' · Mix track' : ''}${Math.abs(S.origVolume - 1) > 1e-6 ? ` · ${Math.round(S.origVolume * 100)}%` : ''}`;
   // Keep the label inside the part that gets exported.
   $('#lane-audio .clip-label').style.left = `${clamp(xi + 18, 8, Math.max(8, w - 160))}px`;
   const img = $('#tl-wave-img');
@@ -1280,6 +1426,9 @@ function syncAll() {
   $('#exact').checked = S.exact;
   // MP4/MOV-friendly files always start on the exact frame, losslessly: nothing to choose.
   $('#exact').closest('label').hidden = has && canExactCopy(S.info);
+  // Only for videos with several audio tracks (a setting: it stays for the next ones).
+  $('#keep-tracks').checked = !!settings.keepTracks;
+  $('#keep-tracks').closest('label').hidden = !has || S.info.audioCount < 2;
   $('#set-quality').value = settings.quality;
   $('#set-encoder').value = settings.encoder;
   applyPreviewVolume();
@@ -1298,6 +1447,7 @@ function currentEdit() {
     zooms: S.zooms.map(({ start, end, amount, fx, fy, ease }) => ({ start, end, amount, fx, fy, ease })),
     freezes: S.freezes.map(({ at, hold }) => ({ at, hold })),
     origVolume: S.origVolume,
+    keepTracks: !!settings.keepTracks,
   };
 }
 
@@ -1312,7 +1462,7 @@ function updateExportInfo() {
   modeEl.innerHTML = '<span class="dot"></span>';
   modeEl.append(
     plan.mode === 'copy' ? 'Lossless: original quality, bit for bit'
-      : plan.mode === 'copy-video' ? 'Lossless video, sound remixed'
+      : plan.mode === 'copy-video' ? (plan.onlyMixing ? `Lossless video, ${plan.audioTracks.length} audio tracks mixed into one` : 'Lossless video, sound remixed')
         : `Re-encoded for ${plan.reasons.join(' and ') || 'this edit'}, visually lossless`,
   );
 
@@ -1325,9 +1475,25 @@ function updateExportInfo() {
   } else if (plan.snapDelta > 0.0005) {
     lines.push(`Starts ${plan.snapDelta.toFixed(2)}s early, at the nearest keyframe. "Exact start frame" under Advanced avoids that.`);
   }
-  if (plan.mergesTracks) lines.push(`The ${S.info.audioCount} audio tracks are mixed into one.`);
+  const tracks = tracksNote(plan);
+  if (tracks) lines.push(tracks);
   lines.push(nParts > 1 ? `${nParts} videos, ${fmt(plan.outDuration)} in total.` : `${fmt(plan.outDuration)} long.`);
   $('#export-detail').textContent = lines.join(' ');
+}
+
+/** What an export does with a video's audio tracks, when it has several (else ''); `where` says how to keep them apart. */
+function tracksNote(plan, where = 'Advanced') {
+  const n = S.info.audioCount;
+  if (n < 2) return '';
+  if (!plan.audioTracks) return `Keeps its ${n} audio tracks separate, as in the original (most players only play the first).`;
+  if (plan.mixTrackOnly) return `Its sound is its Mix track, which already has the other ${n - 1} in it.`;
+  if (settings.keepTracks) return `Its ${n} audio tracks are mixed into one, as the sound changes need them together.`;
+  return `Its ${n} audio tracks are mixed into one, which every player plays (${where} keeps them separate).`;
+}
+function setKeepTracks(on) {
+  settings.keepTracks = !!on;
+  saveSettings();
+  syncAll();
 }
 
 // ---------------------------------------------------------------------------
@@ -2140,10 +2306,12 @@ function renderQuickTrim() {
   $('#w-time').title = 'Start of the trim';
   $('#w-total').title = `End of the trim · ${fmt(S.outT - S.inT)} long`;
   const exactCopy = canExactCopy(S.info);
-  $('#w-trim-save').title = `Save these ${fmt(S.outT - S.inT)} as a new video, ${exactCopy ? 'lossless, starting on the exact frame' : q.exact ? 'starting on the exact frame (re-encodes)' : q.lead ? `lossless (starts ${q.lead.toFixed(2)}s earlier, at a keyframe)` : 'lossless'}. Your original stays untouched (Enter)`;
-  // Only files that can't start on an exact frame losslessly have a choice to make.
-  $('#w-save-opts').hidden = exactCopy;
-  $('#w-save-split').classList.toggle('single', exactCopy);
+  const tracks = tracksNote(planExport(S.info, quickEdit()), 'Save ▾');
+  $('#w-trim-save').title = `Save these ${fmt(S.outT - S.inT)} as a new video, ${exactCopy ? 'lossless, starting on the exact frame' : q.exact ? 'starting on the exact frame (re-encodes)' : q.lead ? `lossless (starts ${q.lead.toFixed(2)}s earlier, at a keyframe)` : 'lossless'}. ${tracks ? `${tracks} ` : ''}Your original stays untouched (Enter)`;
+  // Only files that can't start on an exact frame losslessly, or that have several audio tracks, have a choice to make.
+  const choice = !exactCopy || S.info.audioCount > 1;
+  $('#w-save-opts').hidden = !choice;
+  $('#w-save-split').classList.toggle('single', !choice);
   $('#w-save-opts').disabled = !!S.busy;
   if (nudgeTip || hoverHandle) knobTip(); // e.g. the keyframe just arrived
   $('#w-quick-edit').hidden = !!q.saved;
@@ -2163,6 +2331,7 @@ function quickEdit() {
     inT: S.inT, outT: S.outT, exact: !!(S.quick && S.quick.exact),
     keyframeIn: S.keyframeFor === S.inT ? S.keyframeIn : S.inT,
     slow: { enabled: false, start: 0, end: 0, speed: 1 }, sfx: [], zooms: [], origVolume: 1,
+    keepTracks: !!settings.keepTracks,
   };
 }
 async function quickSave() {
@@ -2208,11 +2377,23 @@ for (const [sel, which] of [['#w-h-in', 'in'], ['#w-h-out', 'out']]) {
 $('#w-save-opts').addEventListener('click', (e) => {
   const q = S.quick;
   if (!q || q.saved || S.busy) return;
-  openMenu(e.currentTarget, [
-    { title: 'Save the trim' },
-    { label: 'Lossless', hint: q.lead ? `starts ${q.lead.toFixed(2)}s early, on a keyframe` : 'original quality, instant', on: !q.exact, run: () => { q.exact = false; renderQuickTrim(); } },
-    { label: 'Frame-exact start', hint: 're-encodes, visually lossless', on: !!q.exact, run: () => { q.exact = true; renderQuickTrim(); } },
-  ]);
+  const items = [];
+  if (!canExactCopy(S.info)) {
+    items.push(
+      { title: 'Save the trim' },
+      { label: 'Lossless', hint: q.lead ? `starts ${q.lead.toFixed(2)}s early, on a keyframe` : 'original quality, instant', on: !q.exact, run: () => { q.exact = false; renderQuickTrim(); } },
+      { label: 'Frame-exact start', hint: 're-encodes, visually lossless', on: !!q.exact, run: () => { q.exact = true; renderQuickTrim(); } },
+    );
+  }
+  if (S.info.audioCount > 1) {
+    if (items.length) items.push('-');
+    items.push(
+      { title: `Its ${S.info.audioCount} audio tracks` },
+      { label: 'Mix into one', hint: 'every player plays them', on: !settings.keepTracks, run: () => setKeepTracks(false) },
+      { label: 'Keep audio tracks separate', on: !!settings.keepTracks, run: () => setKeepTracks(true) },
+    );
+  }
+  openMenu(e.currentTarget, items);
 });
 $('#w-trim-cancel').addEventListener('click', () => endQuickTrim(false));
 $('#w-trim-save').addEventListener('click', quickSave);
@@ -2307,7 +2488,10 @@ function renderSplit() {
   else if (SP.snapping || splitTimer) note.textContent = 'Finding the cut points…';
   else {
     const fewer = SP.mode === 'count' && n < SP.count ? ` Only ${n} parts fit: lossless cuts start on a keyframe and this video has few of them.` : '';
-    note.textContent = `Lossless: each part is copied bit for bit, cut at the nearest keyframe. Saved next to the original as ${stemOf(S.path)}_part1… Your original stays untouched.${fewer}`;
+    const plan = planExport(S.info, { inT: 0, outT: d, keyframeIn: 0, sfx: [], origVolume: 1, keepTracks: !!settings.keepTracks });
+    const how = plan.mixesTracks ? `Lossless video: each part's picture is copied bit for bit, cut at the nearest keyframe, and its ${plan.audioTracks.length} audio tracks are mixed into one.`
+      : `Lossless: each part is copied bit for bit${plan.mixTrackOnly ? ' (with its Mix audio track)' : ''}, cut at the nearest keyframe.`;
+    note.textContent = `${how} Saved next to the original as ${stemOf(S.path)}_part1… Your original stays untouched.${fewer}`;
   }
   const go = $('#split-go');
   go.textContent = running ? 'Splitting…' : n >= 2 ? `Split into ${n} videos` : 'Split';
@@ -2360,7 +2544,7 @@ async function runSplit() {
     const edits = parts.map((p) => ({
       inT: p.inT, outT: p.outT, exact: false, keyframeIn: p.inT,
       endDts: p.index < parts.length ? SP.dts.get(p.outT) ?? null : null,
-      slow: { enabled: false, start: 0, end: 0, speed: 1 }, sfx: [], zooms: [], origVolume: 1,
+      slow: { enabled: false, start: 0, end: 0, speed: 1 }, sfx: [], zooms: [], origVolume: 1, keepTracks: !!settings.keepTracks,
     }));
     const plans = edits.map((e) => planExport(src.info, e));
     const pad = String(plans.length).length;
@@ -3152,6 +3336,7 @@ $('#exact').addEventListener('change', (e) => {
   S.exact = e.target.checked;
   syncAll();
 });
+$('#keep-tracks').addEventListener('change', (e) => setKeepTracks(e.target.checked));
 $('#set-quality').addEventListener('change', (e) => { settings.quality = e.target.value; saveSettings(); updateExportInfo(); });
 $('#set-encoder').addEventListener('change', (e) => { settings.encoder = e.target.value; saveSettings(); updateExportInfo(); });
 $('#btn-export').addEventListener('click', onExportButton);

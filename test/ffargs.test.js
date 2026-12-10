@@ -7,7 +7,7 @@ import path from 'node:path';
 import {
   parseProbe, planExport, buildExportArgs, pickEncoder, snapToKeyframe, atempoChain,
   evenSplitPoints, nearestKeyframe, partsFromPoints, zoomAt, parseDuration, fixedSplitPoints, canExactCopy,
-  buildProxyArgs, ENCODER_CANDIDATES, parseTime, formatTime,
+  buildProxyArgs, ENCODER_CANDIDATES, parseTime, formatTime, soundTracks,
 } from '../src/ffargs.js';
 
 const dir = process.argv[2] || '/tmp/qc-test';
@@ -166,13 +166,13 @@ const run = (name, file, edit, expect = {}) => {
   }
 }
 
-// 5. Lossless copy keeps all audio tracks.
+// 5. "Keep audio tracks separate": a lossless copy keeps all audio tracks.
 {
   const kIn = snapToKeyframe(keyframesNear(path.join(dir, 'multi.mp4'), 5, 0), 5);
-  const r = run('copy-multi', 'multi.mp4', { inT: 5, outT: 10, keyframeIn: kIn, sfx: [], origVolume: 1 });
+  const r = run('copy-multi', 'multi.mp4', { inT: 5, outT: 10, keyframeIn: kIn, sfx: [], origVolume: 1, keepTracks: true });
   if (r) {
     check('copy-multi: keyframe at 4.0 (240 frames @120fps... keyint 240=2s)', near(kIn, 4, 0.02), String(kIn));
-    check('copy-multi: both audio tracks kept', r.res.info.audioCount === 2);
+    check('copy-multi: both audio tracks kept', r.res.info.audioCount === 2 && r.plan.mode === 'copy');
     check('copy-multi: 10-bit HEVC untouched', r.res.info.vcodec === 'hevc' && r.res.info.bitDepth === 10);
   }
 }
@@ -414,8 +414,205 @@ check('zoomAt: none before', zoomAt([zoom2x], 2).scale === 1);
 check('zoomAt: full in the middle', Math.abs(zoomAt([zoom2x], 5).scale - 2) < 1e-9);
 check('zoomAt: halfway up the ramp is 1.5x', Math.abs(zoomAt([zoom2x], 3.3).scale - 1.5) < 1e-9);
 
+// 14. Several audio tracks (tracks2/tracks3/mixclip from make-media.sh): the flash is at 5.0 s and
+//     the mic's 220 Hz "voice" starts at exactly 5.0 s, on the mic track only; the game is 2 kHz.
+{
+  // What ffprobe says about a rewind clip: track names in the MP4 handler name.
+  const probeOf = (names, key = 'handler_name') => parseProbe({
+    format: { format_name: 'mov,mp4,m4a,3gp,3g2,mj2', duration: '8' },
+    streams: [{ codec_type: 'video', codec_name: 'h264', width: 640, height: 360, avg_frame_rate: '60/1', pix_fmt: 'yuv420p' },
+      ...names.map((n) => ({ codec_type: 'audio', codec_name: 'aac', sample_rate: '48000', ...(n == null ? {} : { tags: { [key]: n } }) }))],
+  });
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  check('track names: from the MP4 handler name (rewind)', same(probeOf(['Mix', 'Game', 'Mic']).audioNames, ['Mix', 'Game', 'Mic']));
+  check('track names: a title wins over the handler name, any case',
+    parseProbe({ streams: [{ codec_type: 'audio', tags: { TITLE: 'Mix', HANDLER_NAME: 'SoundHandler' } }] }).audioNames[0] === 'Mix');
+  check('soundTracks: new layout, 2 tracks -> both', same(soundTracks(probeOf(['PC sound', 'Mic'])), [0, 1]));
+  check('soundTracks: new layout, 3 tracks -> all three', same(soundTracks(probeOf(['Game', 'PC sound', 'Mic'])), [0, 1, 2]));
+  check('soundTracks: old Mix + Game + Mic -> only Mix', same(soundTracks(probeOf(['Mix', 'Game', 'Mic'])), [0]));
+  check('soundTracks: Mix anywhere, any case, as a title', same(soundTracks(probeOf(['Game', ' mix ', 'Mic'], 'title')), [1]));
+  check('soundTracks: one track -> that one, even named Mix', same(soundTracks(probeOf(['Mix'])), [0]) && same(soundTracks(probeOf(['SoundHandler'])), [0]));
+  check('soundTracks: unnamed or other names -> all', same(soundTracks(probeOf([null, null])), [0, 1]) && same(soundTracks(probeOf(['Mixer', 'Mix 2', 'SoundHandler'])), [0, 1, 2]));
+  check('soundTracks: no audio -> none', same(soundTracks(probeOf([])), []));
+
+  // How each layout is planned (no ffmpeg needed).
+  const trim = { inT: 2, outT: 7.5, keyframeIn: 2, sfx: [], origVolume: 1 };
+  const plan = (names, edit = {}) => {
+    const src = { ...probeOf(names), ext: 'mp4' };
+    const p = planExport(src, { ...trim, ...edit });
+    const args = buildExportArgs(src, p, { inputPath: 'in.mp4', outputPath: 'out.mp4', encoder: { name: 'libx264', vendor: 'cpu', family: 'h264' } });
+    const maps = args.flatMap((a, i) => (a === '-map' ? [args[i + 1]] : []));
+    const graph = args.includes('-filter_complex') ? args[args.indexOf('-filter_complex') + 1] : '';
+    return { ...p, maps, graph, aac: args.includes('aac') };
+  };
+  const two = plan(['PC sound', 'Mic']);
+  check('plan 2 tracks: video copied, the 2 tracks mixed into one AAC track', two.mode === 'copy-video' && same(two.audioTracks, [0, 1]) && two.mixesTracks
+    && two.maps.length === 2 && two.aac && /\[1:a:0\].*\[1:a:1\].*amix=inputs=2/.test(two.graph), `${two.maps} ${two.graph}`);
+  check('plan 2 tracks: the summary says so', two.summary === 'Lossless video (copied untouched), 2 audio tracks mixed into one', two.summary);
+  const three = plan(['Game', 'PC sound', 'Mic']);
+  check('plan 3 tracks: all three mixed, each made stereo first', three.mode === 'copy-video' && /amix=inputs=3/.test(three.graph)
+    && (three.graph.match(/channel_layouts=stereo/g) || []).length === 3, three.graph);
+  const old = plan(['Mix', 'Game', 'Mic']);
+  check('plan Mix + Game + Mic: only the Mix track, copied (lossless, nothing doubled)', old.mode === 'copy' && same(old.maps, ['0:V:0', '0:a:0']) && !old.aac && !old.graph,
+    `${old.mode} ${old.maps}`);
+  check('plan Mix + Game + Mic: the summary says so', old.summary === 'Lossless: video and the Mix audio track copied untouched', old.summary);
+  const single = plan(['SoundHandler']);
+  check('plan single track: unchanged lossless copy of everything', single.mode === 'copy' && same(single.maps, ['0:V:0', '0:a?']) && single.audioTracks === null && !single.aac);
+  const keep3 = plan(['Game', 'PC sound', 'Mic'], { keepTracks: true });
+  const keepOld = plan(['Mix', 'Game', 'Mic'], { keepTracks: true });
+  check('plan keep-separate: every track copied as it is', keep3.mode === 'copy' && same(keep3.maps, ['0:V:0', '0:a?']) && keepOld.mode === 'copy' && same(keepOld.maps, ['0:V:0', '0:a?']));
+  check('plan keep-separate: the summary says so', keep3.summary.endsWith('3 audio tracks kept separate'), keep3.summary);
+  check('plan keep-separate on a single track: same as before', same(plan(['SoundHandler'], { keepTracks: true }).maps, single.maps));
+  const vol3 = plan(['Game', 'PC sound', 'Mic'], { origVolume: 0.5 });
+  check('plan 3 tracks + volume: mixed, then the volume', vol3.mode === 'copy-video' && /amix=inputs=3[^;]*\[amerged\];\[amerged\]volume=0.5/.test(vol3.graph), vol3.graph);
+  const oldVol = plan(['Mix', 'Game', 'Mic'], { origVolume: 0.5 });
+  check('plan Mix + volume: the Mix track alone, no amix (was: all 3 mixed, game and mic twice)', oldVol.mode === 'copy-video' && oldVol.graph === '[1:a:0]volume=0.5[avol]', oldVol.graph);
+  const monoSfx = plan(['SoundHandler'], { sfx: [{ path: 'boom.wav', at: 3, volume: 1 }] });
+  check('plan sound effect: the mix stays stereo (a mono effect used to make it mono)', (monoSfx.graph.match(/channel_layouts=stereo/g) || []).length === 2, monoSfx.graph);
+  const oldKeepSfx = plan(['Mix', 'Game', 'Mic'], { keepTracks: true, sfx: [{ path: 'boom.wav', at: 3, volume: 1 }] });
+  check('plan keep-separate + sound effect: mixed into one for the effect, still only the Mix track', oldKeepSfx.mode === 'copy-video' && !/amix=inputs=3/.test(oldKeepSfx.graph)
+    && oldKeepSfx.graph.startsWith('[1:a:0]aformat') && !oldKeepSfx.graph.includes('1:a:1') && oldKeepSfx.maps.length === 2, oldKeepSfx.graph);
+  const slow2 = plan(['PC sound', 'Mic'], { slow: { enabled: true, start: 3, end: 4, speed: 0.5 } });
+  check('plan 2 tracks + slow-mo: mixed before the speed change', slow2.mode === 'reencode' && /amix=inputs=2[^;]*\[amerged\];\[amerged\]asplit/.test(slow2.graph), slow2.graph);
+  check('plan 2 tracks + slow-mo: the summary says the tracks are mixed', slow2.summary.endsWith('; 2 audio tracks mixed into one'), slow2.summary);
+  const zoomOld = plan(['Mix', 'Game', 'Mic'], { zooms: [{ start: 3, end: 5, amount: 2, fx: 0.5, fy: 0.5, ease: 'smooth' }] });
+  check('plan Mix + zoom: picture re-encoded, the Mix track copied', zoomOld.mode === 'reencode' && zoomOld.maps.includes('0:a:0') && !zoomOld.aac, `${zoomOld.maps}`);
+
+  // Loudness of a band of one track: lowpass keeps the 220 Hz mic voice, highpass the 2 kHz game.
+  const BAND = { mic: 'lowpass=f=400,lowpass=f=400,lowpass=f=400', game: 'highpass=f=1500,highpass=f=1500,highpass=f=1500' };
+  const rms = (f, band, from, len, sel = 'a:0') => {
+    const r = spawnSync('ffmpeg', ['-hide_banner', '-ss', String(from), '-t', String(len), '-i', f, '-map', `0:${sel}`,
+      '-af', `${BAND[band]},astats=measure_perchannel=none`, '-f', 'null', '-'], { encoding: 'utf8' });
+    const m = [...(r.stderr || '').matchAll(/RMS level dB: (-?[\d.]+|-inf)/g)].pop();
+    return !m || m[1] === '-inf' ? -200 : Number(m[1]);
+  };
+  // When the picture flashes and when the mic starts talking, in the output. (The detector
+  // hears the voice a few ms after it starts: `lag` is that, measured on the source's mic track.)
+  const micOnset = (f, sel) => {
+    const r = require_spawn('ffmpeg', ['-hide_banner', '-i', f, '-map', `0:${sel}`, '-af', `${BAND.mic},silencedetect=n=-30dB:d=0.05`, '-f', 'null', '-']);
+    const m = r.match(/silence_end: ([\d.]+)/);
+    return m ? Number(m[1]) : null;
+  };
+  const lag = micOnset(path.join(dir, 'tracks2.mp4'), 'a:1') - 5;
+  check('mic fixture: the detector hears the voice within 10 ms of its start', lag >= 0 && lag < 0.01, `${(lag * 1000).toFixed(1)} ms`);
+  const micSync = (f) => {
+    const m = micOnset(f, 'a:0');
+    return { flash: syncTimes(f).flash, mic: m == null ? null : m - lag };
+  };
+  const audioCodecs = (r) => r.res.raw.streams.filter((s) => s.codec_type === 'audio').map((s) => `${s.codec_name}/${s.channels}ch`).join(',');
+  const videoIdentical = (r, file) => {
+    const srcH = packetHashes(path.join(dir, file));
+    const outH = packetHashes(r.outPath);
+    const idx = srcH.indexOf(outH[0]);
+    return idx >= 0 && outH.every((h, i) => srcH[idx + i] === h);
+  };
+  // Source levels: the mic talks from 5 s; the game is there all along. tracks3's mic is mono: in a
+  // stereo mix it goes to both sides at -3 dB each (ffmpeg's usual pan law), like tracks2's stereo one.
+  const srcMic = rms(path.join(dir, 'tracks2.mp4'), 'mic', 5.5, 1, 'a:1');
+  const srcGame = rms(path.join(dir, 'tracks3.mp4'), 'game', 5.5, 1, 'a:0');
+  check('mono mic fixture: 3 dB above the same voice in stereo', Math.abs(rms(path.join(dir, 'tracks3.mp4'), 'mic', 5.5, 1, 'a:2') - srcMic - 3) < 0.5);
+
+  // Trim only, two tracks: one AAC track with the mic in it, the video still copied, in sync.
+  const r2 = run('tracks2-trim', 'tracks2.mp4', { ...trim, keyframeIn: 2 });
+  if (r2) {
+    check('tracks2 trim: copy-video, one audio track', r2.plan.mode === 'copy-video' && r2.res.info.audioCount === 1, audioCodecs(r2));
+    check('tracks2 trim: video packets byte-identical', videoIdentical(r2, 'tracks2.mp4'));
+    const micIn = rms(r2.outPath, 'mic', 3.5, 1);
+    const micBefore = rms(r2.outPath, 'mic', 1, 1);
+    check('tracks2 trim: the mic (only on track 2) is in the mixed track, at its own level', Math.abs(micIn - srcMic) < 1 && micIn - micBefore > 30,
+      `mic ${micIn.toFixed(1)} dB while talking (source ${srcMic.toFixed(1)}), ${micBefore.toFixed(1)} dB before`);
+    const game = rms(r2.outPath, 'game', 1, 1);
+    check('tracks2 trim: track 1 (game + PC sounds) is in it too', Math.abs(game - srcGame) < 1, `game ${game.toFixed(1)} dB, source ${srcGame.toFixed(1)}`);
+    const t = micSync(r2.outPath);
+    check('tracks2 trim: the mic starts with the flash (within 1 frame)', t.flash !== null && t.mic !== null && near(t.flash, 3, 0.04) && Math.abs(t.mic - t.flash) <= 0.017,
+      `flash=${t.flash} mic=${t.mic}`);
+  }
+  // Three tracks with a mono mic, exact start (an edit list): still lossless video, a stereo mix.
+  const r3 = run('tracks3-exact', 'tracks3.mp4', { ...trim, inT: 2.5, keyframeIn: 2, exact: true });
+  if (r3) {
+    check('tracks3 exact: copy-video with an edit list, one stereo AAC track', r3.plan.mode === 'copy-video' && r3.plan.editList && audioCodecs(r3) === 'aac/2ch', audioCodecs(r3));
+    const mic = rms(r3.outPath, 'mic', 3, 1);
+    const game = rms(r3.outPath, 'game', 3, 1);
+    check('tracks3 exact: mic and game both at their own level (mono mic not lost)', Math.abs(mic - srcMic) < 1.5 && Math.abs(game - srcGame) < 1.5,
+      `mic ${mic.toFixed(1)} (source ${srcMic.toFixed(1)}), game ${game.toFixed(1)} (source ${srcGame.toFixed(1)}) dB`);
+    const t = micSync(r3.outPath);
+    check('tracks3 exact: the mic starts with the flash (within 1 frame)', t.flash !== null && t.mic !== null && near(t.flash, 2.5, 0.04) && Math.abs(t.mic - t.flash) <= 0.017,
+      `flash=${t.flash} mic=${t.mic}`);
+  }
+  // A mic track that starts after the picture: still in its place in the mix (amix alone would pull it 0.5 s early).
+  const rl = run('latemic-trim', 'latemic.mp4', { ...trim, inT: 0, outT: 7, keyframeIn: 0 });
+  if (rl) {
+    const t = micSync(rl.outPath);
+    check('latemic: the late track keeps its place in the mix', t.mic !== null && near(t.flash, 5, 0.04) && Math.abs(t.mic - t.flash - 0.5) <= 0.017, `flash=${t.flash} mic=${t.mic}`);
+  }
+  // Keep audio tracks separate: today's lossless copy, every track.
+  const rk = run('tracks3-keep', 'tracks3.mp4', { ...trim, keepTracks: true });
+  if (rk) check('tracks3 keep-separate: lossless copy, all 3 tracks', rk.plan.mode === 'copy' && rk.res.info.audioCount === 3, audioCodecs(rk));
+  // Old Mix + Game + Mic clips: the Mix track alone, copied bit for bit.
+  const srcMixGame = rms(path.join(dir, 'mixclip.mp4'), 'game', 5.5, 1, 'a:0');
+  const srcMixMic = rms(path.join(dir, 'mixclip.mp4'), 'mic', 5.5, 1, 'a:0');
+  const audioHashes = (f, sel) => execFileSync('ffprobe', ['-v', 'error', '-select_streams', sel, '-show_data_hash', 'MD5',
+    '-show_entries', 'packet=data_hash', '-of', 'csv=p=0', f]).toString().trim().split('\n');
+  const rm = run('mixclip-trim', 'mixclip.mp4', { ...trim });
+  if (rm) {
+    check('mixclip trim: lossless copy, one track', rm.plan.mode === 'copy' && rm.res.info.audioCount === 1, audioCodecs(rm));
+    const srcH = audioHashes(path.join(dir, 'mixclip.mp4'), 'a:0');
+    const outH = audioHashes(rm.outPath, 'a:0');
+    // (A steady tone makes packets repeat, so look for the place where all of them match.)
+    const at = srcH.findIndex((_, k) => outH.slice(1).every((h, i) => srcH[k + i] === h));
+    check('mixclip trim: it is the Mix track, packet for packet', at > 0 && outH.length > 200, `${outH.length} packets, from source packet ${at}`);
+    const game = rms(rm.outPath, 'game', 3.5, 1);
+    const mic = rms(rm.outPath, 'mic', 3.5, 1);
+    check('mixclip trim: game and mic once, not twice (Mix level, not +6 dB)', Math.abs(game - srcMixGame) < 1 && Math.abs(mic - srcMixMic) < 1,
+      `game ${game.toFixed(1)} (Mix ${srcMixGame.toFixed(1)}), mic ${mic.toFixed(1)} (Mix ${srcMixMic.toFixed(1)}) dB`);
+  }
+  const rkm = run('mixclip-keep', 'mixclip.mp4', { ...trim, keepTracks: true });
+  if (rkm) check('mixclip keep-separate: all 3 tracks kept', rkm.plan.mode === 'copy' && rkm.res.info.audioCount === 3, audioCodecs(rkm));
+  const rmk = run('mixclip-mkv', 'mixclip.mkv', { ...trim, keyframeIn: null });
+  if (rmk) check('mixclip.mkv (names as titles): only the Mix track', rmk.res.info.audioCount === 1 && Math.abs(rms(rmk.outPath, 'game', 3.5, 1) - srcMixGame) < 1, audioCodecs(rmk));
+
+  // Exports that process the sound.
+  const sfx = [{ path: path.join(dir, 'boom.wav'), at: 3, volume: 1 }];
+  const rv = run('tracks3-volume', 'tracks3.mp4', { ...trim, origVolume: 0.5 });
+  if (rv) {
+    const mic = rms(rv.outPath, 'mic', 3.5, 1);
+    check('tracks3 + volume 50%: one track, the mic in it 6 dB down', rv.plan.mode === 'copy-video' && rv.res.info.audioCount === 1 && Math.abs(mic - (srcMic - 6)) < 1,
+      `mic ${mic.toFixed(1)} dB, source ${srcMic.toFixed(1)}`);
+  }
+  // (Slow-mo after the mic starts: sound after a slowed part lands a few tens of ms early, on one
+  // track as on several, because atempo's output isn't exactly as long as asked.)
+  const rs = run('tracks2-slow', 'tracks2.mp4', { ...trim, slow: { enabled: true, start: 6, end: 7, speed: 0.5 } });
+  if (rs) {
+    check('tracks2 + slow-mo: re-encoded, one track, 6.5 s', rs.plan.mode === 'reencode' && rs.res.info.audioCount === 1 && near(streamDur(rs.res.raw, 'audio'), 6.5, 0.15));
+    const t = micSync(rs.outPath);
+    check('tracks2 + slow-mo: the mic is in it, with the flash', t.mic !== null && near(t.flash, 3, 0.04) && Math.abs(t.mic - t.flash) <= 0.017, `flash=${t.flash} mic=${t.mic}`);
+    const slowMic = rms(rs.outPath, 'mic', 4.2, 1.5); // source 6-7, slowed to 4-6
+    check('tracks2 + slow-mo: the mic slowed down too', Math.abs(slowMic - srcMic) < 1.5, `${slowMic.toFixed(1)} dB`);
+  }
+  const rf = run('tracks3-freeze-sfx', 'tracks3.mp4', { ...trim, freezes: [{ at: 4, hold: 1 }], sfx });
+  if (rf) {
+    const t = micSync(rf.outPath);
+    check('tracks3 + freeze + sound effect: one track, the mic 1 s later with the flash', rf.res.info.audioCount === 1 && t.mic !== null && near(t.flash, 4, 0.04) && Math.abs(t.mic - t.flash) <= 0.017,
+      `flash=${t.flash} mic=${t.mic}`);
+  }
+  const rms2 = run('mixclip-sfx', 'mixclip.mp4', { ...trim, sfx });
+  if (rms2) {
+    const game = rms(rms2.outPath, 'game', 3.5, 1);
+    check('mixclip + sound effect: from the Mix track only, game not doubled, still stereo', rms2.plan.mode === 'copy-video' && audioCodecs(rms2) === 'aac/2ch' && Math.abs(game - srcMixGame) < 1,
+      `game ${game.toFixed(1)} dB, Mix ${srcMixGame.toFixed(1)}; ${audioCodecs(rms2)}`);
+  }
+  const rks = run('tracks3-keep-sfx', 'tracks3.mp4', { ...trim, keepTracks: true, sfx });
+  if (rks) check('tracks3 keep-separate + sound effect: mixed into one (as before), the mic in it', rks.res.info.audioCount === 1 && Math.abs(rms(rks.outPath, 'mic', 3.5, 1) - srcMic) < 1);
+  const rz = run('tracks2-zoom', 'tracks2.mp4', { ...trim, zooms: [{ start: 3, end: 5, amount: 2, fx: 0.5, fy: 0.5, ease: 'smooth' }] });
+  if (rz) {
+    const t = micSync(rz.outPath);
+    check('tracks2 + zoom: re-encoded, one mixed track in sync', rz.plan.mode === 'reencode' && rz.res.info.audioCount === 1 && t.mic !== null && Math.abs(t.mic - t.flash) <= 0.017,
+      `flash=${t.flash} mic=${t.mic}`);
+  }
+}
+
 // Unit bits
-check('atempo 0.25', atempoChain(0.25) === 'atempo=0.5,atempo=0.5');
+check('atempo 0.25',atempoChain(0.25) === 'atempo=0.5,atempo=0.5');
 check('atempo 0.1', atempoChain(0.1) === 'atempo=0.5,atempo=0.5,atempo=0.5,atempo=0.8');
 check('atempo 4', atempoChain(4) === 'atempo=2,atempo=2');
 check('pickEncoder 10-bit h264 -> hevc', pickEncoder({ vcodec: 'h264', bitDepth: 10 }, ENCODER_CANDIDATES).family === 'hevc');

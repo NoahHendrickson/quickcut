@@ -13,6 +13,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 // policy would block in the app shows up here as a console error (and fails the script).
 const CSP = JSON.parse(fs.readFileSync(path.join(here, '../src-tauri/tauri.conf.json'), 'utf8')).app.security.csp;
 
+/** Mixes a video's audio `tracks` into one stereo sound: the same graph as mix_graph in main.rs. */
+const mixGraph = (tracks) => (tracks.length === 1 ? `[0:a:${tracks[0]}]`
+  : tracks.map((t, i) => `[0:a:${t}]aresample=async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo[m${i}];`).join('')
+    + `${tracks.map((_, i) => `[m${i}]`).join('')}amix=inputs=${tracks.length}:duration=longest:normalize=0,`);
+
 /** An assertion: prints PASS / FAIL, and a FAIL makes the script exit with code 1. */
 export function check(name, cond, extra = '') {
   console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? `  ${extra}` : ''}`);
@@ -47,11 +52,18 @@ export async function startApp({ src = process.argv[2] || path.join(here, '../sr
         .toString().split('\n').filter((l) => l.includes('K')).map((l) => { const x = l.split(','); return [Number(x[0]) - start, Number(x[1]) - start]; });
     },
     waveform: ({ path: p, tracks, width, height }) => {
-      if (!tracks) return null;
-      const out = `/tmp/qc-demo/wave-${path.basename(p)}.png`;
+      if (!tracks.length) return null;
+      const out = `/tmp/qc-demo/wave-${path.basename(p)}-${tracks.join('_')}.png`;
       if (fs.existsSync(out)) return out;
-      const mix = tracks > 1 ? Array.from({ length: tracks }, (_, i) => `[0:a:${i}]`).join('') + `amix=inputs=${tracks}:normalize=0,` : '[0:a:0]';
-      execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', p, '-vn', '-filter_complex', `${mix}aformat=channel_layouts=mono,showwavespic=s=${width}x${height}:colors=white:scale=sqrt:draw=full:filter=peak`, '-frames:v', '1', '-update', '1', out]);
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', p, '-vn', '-filter_complex', `${mixGraph(tracks)}aformat=channel_layouts=mono,showwavespic=s=${width}x${height}:colors=white:scale=sqrt:draw=full:filter=peak`, '-frames:v', '1', '-update', '1', out]);
+      return out;
+    },
+    // The preview sound of a video with several audio tracks (mixed_audio in main.rs).
+    mixed_audio: ({ path: p, tracks }) => {
+      const out = `/tmp/qc-demo/mix-${path.basename(p)}-${fs.statSync(p).mtimeMs}-${tracks.join('_')}.m4a`;
+      if (fs.existsSync(out)) return out;
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-nostdin', '-i', p, '-vn', '-sn', '-dn', '-filter_complex', `${mixGraph(tracks)}aresample=async=1:first_pts=0[a]`,
+        '-map', '[a]', '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-movflags', '+faststart', out]);
       return out;
     },
     engine_ready: () => (globalThis.__engineCalls = (globalThis.__engineCalls || 0) + 1) > (process.env.QC_SETUP ? 1 : 0),
@@ -146,7 +158,7 @@ export async function startApp({ src = process.argv[2] || path.join(here, '../sr
       const p = files.get(req.url.split('/')[2]);
       const size = fs.statSync(p).size;
       const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
-      const ct = p.endsWith('.png') ? 'image/png' : p.endsWith('.jpg') ? 'image/jpeg' : p.endsWith('.mp4') ? 'video/mp4' : p.endsWith('.wav') ? 'audio/wav' : p.endsWith('.mp3') ? 'audio/mpeg' : 'application/octet-stream';
+      const ct = p.endsWith('.png') ? 'image/png' : p.endsWith('.jpg') ? 'image/jpeg' : p.endsWith('.mp4') ? 'video/mp4' : p.endsWith('.wav') ? 'audio/wav' : p.endsWith('.mp3') ? 'audio/mpeg' : p.endsWith('.m4a') ? 'audio/mp4' : 'application/octet-stream';
       if (m) {
         const s = Number(m[1] || 0), e = m[2] ? Number(m[2]) : size - 1;
         res.writeHead(206, { 'Content-Type': ct, 'Content-Range': `bytes ${s}-${e}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': e - s + 1 });
