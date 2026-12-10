@@ -79,6 +79,22 @@ This bumps the version, runs the tests, builds and signs the installer, and publ
 
 The update signing key lives at `~/.tauri/quickcut.key` and must never be committed. **Back it up**: without it, installed copies can't verify new updates and would need a manual reinstall.
 
+### Website
+
+`site/` is Clipster's website, published with GitHub Pages at https://noahhendrickson.github.io/quickcut/. The hero is the owner's Figma design (QuickCut UI kit, Website page); below it, sections that show playback, trimming, looping, splitting and the editor at work, then facts, install steps and a closing download button. It's plain HTML and CSS with no build step and one small inline script (it plays the video once it scrolls into view, unless the viewer prefers reduced motion), and it loads nothing from other sites. Its download buttons use `releases/latest/download/Clipster-Setup.exe`, so a new release needs no change to the page.
+
+`.github/workflows/pages.yml` runs `node scripts/check-site.mjs` on pull requests that touch the site (every file it refers to exists, and every download button points at the installer), and publishes `site/` when it changes on `main`.
+
+To turn it on (once):
+
+1. In the repo's **Settings → Pages**, set **Build and deployment → Source** to **GitHub Actions**. Nothing else there needs changing, and no custom domain is needed.
+2. Run **Actions → Website → Run workflow** on `main` (or push a change to `site/`). If the workflow already ran on `main` before step 1, its publish step failed: re-run it.
+3. Optional: under the repo's **About**, set **Website** to the address above, so it shows on the repo page.
+
+To preview locally: `python3 -m http.server -d site`, then open http://localhost:8000.
+
+The hero's window shows a still from the owner's Destiny 2 clip. The playback section plays 7 seconds of that clip at its original 2560×1440 and 120 fps, muted and looping: AV1 (`site/video/clip-av1.mp4`, 24 MB) with an H.264 fallback at the same size and frame rate (`clip-h264.mp4`, 37 MB). The trim, loop, split and editor sections each play a short recording of the real app editing that clip (`site/video/demo-*.mp4`, H.264, 1440×916, 0.4 to 6 MB, with a mid-edit poster). They were recorded from the frontend running in the UI-test harness (`test/harness.mjs`), frame by frame on a virtual clock at 2× pixel density with a drawn cursor, the way the owner's portfolio records its Clipster clips. Each one ends with the cursor back where it started and dissolves into its first frames, so it repeats without a jump. Only the video most on screen plays, from its start; nothing loads until it scrolls into view, and viewers who prefer reduced motion see the posters and download no video. Destiny 2 is © Bungie and used with the owner's OK, credited in the footer. `site/fonts/` holds Cinnabar Interface cut down to Latin characters (`pyftsubset`, from fontTools), under the same license as `src/fonts/`.
+
 ## Licenses
 
 Clipster downloads a GPL build of [FFmpeg](https://ffmpeg.org) ([BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), source: [FFmpeg release/8.1](https://github.com/FFmpeg/FFmpeg/tree/release/8.1)). Cinnabar Interface and Cinnabar Interface Mono fonts (modified versions of Geist and Inter): SIL Open Font License (`src/fonts/LICENSE.txt`). Icons: [Hugeicons](https://hugeicons.com) free set (MIT).
