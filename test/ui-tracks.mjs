@@ -12,7 +12,7 @@ const calls = { mix: [], wave: [] };
 let mixDelay = 0;
 const { mixed_audio: makeMix, waveform: makeWave } = commands;
 commands.mixed_audio = async (a) => {
-  calls.mix.push(a.tracks.join(','));
+  calls.mix.push(a.tracks.join(',') + (a.volumes ? ` @${a.volumes.join(',')}` : ''));
   await new Promise((r) => setTimeout(r, mixDelay));
   return makeMix(a);
 };
@@ -223,6 +223,59 @@ check('Mix clip: the export copies the Mix track, losslessly', ex.mode.includes(
 check('Mix clip: the audio lane says it plays the Mix track', label === 'Video sound · Mix track', label);
 await page.mouse.move(5, 5);
 await page.screenshot({ path: '/tmp/qc-demo/shots/80-mix-track.png' });
+
+// 5b. Editing a Mix clip: pick its separate tracks instead, and set each one's level.
+await key('e', 300);
+const tracksUi = () => page.evaluate(() => ({
+  pick: !document.querySelector('#tracks-pick').hidden, pickLabel: document.querySelector('#tracks-label').textContent,
+  rows: [...document.querySelectorAll('#tl-tracks .track-row')].map((r) => `${r.querySelector('.tl-label').textContent}:${r.querySelector('.track-vol-label').textContent}`),
+  label: document.querySelector('#tl-audio-label').textContent,
+}));
+let tu = await tracksUi();
+check('Mix clip in the editor: a Mix / Separate choice, on Mix, no track rows', tu.pick && tu.pickLabel === 'Mix' && tu.rows.length === 0, JSON.stringify(tu));
+await page.click('#tracks-pick');
+const trackMenu = await page.evaluate(() => [...document.querySelectorAll('.menu.pop button')].map((b) => b.textContent));
+check('the choice names the separate tracks', trackMenu.some((t) => t.startsWith('Mix track')) && trackMenu.some((t) => t.includes('Separate tracks') && t.includes('Game and Mic')), JSON.stringify(trackMenu));
+await page.evaluate(() => [...document.querySelectorAll('.menu.pop button')].find((b) => b.textContent.startsWith('Separate tracks')).click());
+await page.waitForFunction(() => document.querySelectorAll('#tl-tracks .track-row').length === 2, null, { timeout: 5000 });
+await page.waitForTimeout(600);
+tu = await tracksUi();
+check('separate tracks: a row each for Game and Mic, at 100%', tu.pickLabel === 'Separate' && JSON.stringify(tu.rows) === '["Game:100%","Mic:100%"]' && tu.label === 'Video sound · 2 tracks', JSON.stringify(tu));
+check('separate tracks: the preview mixes Game and Mic, not the Mix track', calls.mix.at(-1) === '1,2', JSON.stringify(calls.mix));
+s = await st();
+check('separate tracks: still the mixed sound playing, video muted', s.state === 'on' && s.vMuted, JSON.stringify(s));
+// Mute the mic.
+await page.click('#tl-tracks .track-row[data-track="2"] .track-vol');
+await page.evaluate(() => [...document.querySelectorAll('.menu.pop button')].find((b) => b.firstElementChild?.textContent === 'Mute').click());
+await page.waitForTimeout(600);
+tu = await tracksUi();
+check('mic muted: its row says so, the preview mixes the game alone (mic at 0)', JSON.stringify(tu.rows) === '["Game:100%","Mic:Muted"]' && calls.mix.at(-1) === '1,2 @1,0',
+  JSON.stringify({ rows: tu.rows, mix: calls.mix.at(-1) }));
+const mutedLane = await page.evaluate(() => document.querySelector('#tl-tracks .track-row[data-track="2"] .track-clip').classList.contains('muted'));
+check('mic muted: its lane is greyed', mutedLane);
+await page.mouse.move(5, 5);
+await page.screenshot({ path: '/tmp/qc-demo/shots/81-separate-tracks.png' });
+// Export: one track, the game alone.
+await page.click('#btn-export');
+await page.waitForTimeout(300);
+ex = await exportText();
+check('export, separate tracks: says Game and Mic are mixed, sound remixed', ex.detail.includes('Its Game and Mic tracks are mixed into one') && ex.mode.includes('Lossless video, sound remixed'), JSON.stringify(ex));
+streams = await saveAndProbe();
+check('export, separate tracks: one AAC track', streams.join(' ') === 'h264,video aac,audio', streams.join(' '));
+// Back to the Mix track: the rows go, and the Mix track plays again.
+await key('Escape');
+await page.click('#tracks-pick');
+await page.evaluate(() => [...document.querySelectorAll('.menu.pop button')].find((b) => b.textContent.startsWith('Mix track')).click());
+await page.waitForTimeout(600);
+tu = await tracksUi();
+check('back to Mix: no track rows, the Mix track plays', tu.pickLabel === 'Mix' && tu.rows.length === 0 && calls.mix.at(-1) === '0', JSON.stringify({ tu, mix: calls.mix.at(-1) }));
+
+// 5c. Three tracks and no Mix track: a row per track, no Mix choice.
+await open('/tmp/qc-test/tracks3.mp4');
+await page.waitForTimeout(600);
+tu = await tracksUi();
+check('3 tracks, no Mix: no Mix choice, a row for each track', !tu.pick && tu.rows.length === 3, JSON.stringify(tu));
+await key('w', 300);
 
 // 6. Back to a single-track video: its own sound again, nothing left over.
 await open('/tmp/qc-test/sync.mp4');

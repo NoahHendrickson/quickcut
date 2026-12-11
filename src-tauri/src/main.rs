@@ -570,15 +570,25 @@ fn strip_piece(path: &str, times: &[f64], height: u32, piece: &Path) -> CmdResul
 /// tracks: soundTracks in ffargs.js) into one stereo sound, open for the next filter. amix
 /// ignores when each input starts, so a track that starts late is padded with silence first;
 /// and each goes to stereo, as amix takes one layout for all inputs and a mono mic would
-/// otherwise make the whole mix mono. (The same as the export's mix in ffargs.js.)
-fn mix_graph(tracks: &[u32]) -> String {
+/// otherwise make the whole mix mono. `volumes`, when given, is each track's level (heardTracks
+/// in ffargs.js; 0 mutes it). (The same as the export's mix in ffargs.js.)
+fn mix_graph(tracks: &[u32], volumes: Option<&[f64]>) -> String {
+    let level = |i: usize| match volumes.and_then(|v| v.get(i)) {
+        Some(&v) if (v - 1.0).abs() > 1e-6 => format!(",volume={}", (v.max(0.0) * 1e6).round() / 1e6),
+        _ => String::new(),
+    };
     match tracks {
-        [t] => format!("[0:a:{t}]"),
+        [t] => match level(0) {
+            l if l.is_empty() => format!("[0:a:{t}]"),
+            l => format!("[0:a:{t}]{},", &l[1..]),
+        },
         _ => {
             let mut g: String = tracks
                 .iter()
                 .enumerate()
-                .map(|(i, t)| format!("[0:a:{t}]aresample=async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo[m{i}];"))
+                .map(|(i, t)| {
+                    format!("[0:a:{t}]aresample=async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo{}[m{i}];", level(i))
+                })
                 .collect();
             g.extend((0..tracks.len()).map(|i| format!("[m{i}]")));
             g.push_str(&format!("amix=inputs={}:duration=longest:normalize=0,", tracks.len()));
@@ -610,7 +620,7 @@ async fn waveform(path: String, tracks: Vec<u32>, width: u32, height: u32) -> Cm
         if cache_hit(&out) {
             return Ok(Some(out.to_string_lossy().to_string()));
         }
-        let mix = mix_graph(&tracks);
+        let mix = mix_graph(&tracks, None);
         let graph = format!(
             "{mix}aformat=channel_layouts=mono,showwavespic=s={width}x{height}:colors=white:scale=sqrt:draw=full:filter=peak"
         );
@@ -635,14 +645,17 @@ static NEXT_MIX: AtomicU64 = AtomicU64::new(1);
 /// preview cache: the webview's <video> only plays a file's first audio track. `tracks` are the
 /// ones that make up its sound (soundTracks in ffargs.js). Its time 0 is the video's (the
 /// page plays it next to the muted video), so silence fills in if the sound starts late.
+/// `volumes` (optional, one per track) are the levels the editor set for each track.
 /// Asking for another one stops one still being made.
 #[tauri::command]
-async fn mixed_audio(path: String, tracks: Vec<u32>) -> CmdResult<String> {
+async fn mixed_audio(path: String, tracks: Vec<u32>, volumes: Option<Vec<f64>>) -> CmdResult<String> {
     if tracks.is_empty() {
         return Err("no audio".into());
     }
     let dir = cache_dir()?;
-    let out = dir.join(format!("mix-{}.m4a", cache_key(&path, ("mix1", &tracks))?));
+    // Levels in the cache key as whole thousandths (f64 isn't Hash).
+    let levels: Vec<i64> = volumes.iter().flatten().map(|v| (v * 1000.0).round() as i64).collect();
+    let out = dir.join(format!("mix-{}.m4a", cache_key(&path, ("mix1", &tracks, &levels))?));
     if cache_hit(&out) {
         return Ok(out.to_string_lossy().to_string());
     }
@@ -651,7 +664,7 @@ async fn mixed_audio(path: String, tracks: Vec<u32>) -> CmdResult<String> {
         let out = out.clone();
         move || {
             write_cached(&out, |part| {
-                let graph = format!("{}aresample=async=1:first_pts=0[a]", mix_graph(&tracks));
+                let graph = format!("{}aresample=async=1:first_pts=0[a]", mix_graph(&tracks, volumes.as_deref()));
                 let mut c = tool("ffmpeg");
                 c.args(["-v", "error", "-y", "-nostdin", "-i"]).arg(&path);
                 c.args(["-vn", "-sn", "-dn", "-filter_complex", &graph, "-map", "[a]"]);
@@ -1434,6 +1447,17 @@ mod tests {
         (beep, run_capture(p).unwrap().trim().replace('\n', " "))
     }
 
+    #[test]
+    fn mix_graph_levels() {
+        assert_eq!(mix_graph(&[2], None), "[0:a:2]");
+        assert_eq!(mix_graph(&[2], Some(&[1.0])), "[0:a:2]");
+        assert_eq!(mix_graph(&[2], Some(&[0.5])), "[0:a:2]volume=0.5,");
+        let g = mix_graph(&[1, 3], Some(&[1.0, 0.0]));
+        assert!(g.contains("[0:a:1]aresample=async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo[m0];"), "{g}");
+        assert!(g.contains("channel_layouts=stereo,volume=0[m1];"), "{g}");
+        assert!(g.ends_with("amix=inputs=2:duration=longest:normalize=0,"), "{g}");
+    }
+
     /// The preview sound of a clip with several tracks: one stereo AAC track with all of them in
     /// it (a mono one too), lined up with the video even when the sound starts after the picture.
     #[test]
@@ -1451,19 +1475,28 @@ mod tests {
         run_capture(c).expect("ffmpeg makes the test video");
         let path = src.to_string_lossy().to_string();
 
-        let got = tauri::async_runtime::block_on(mixed_audio(path.clone(), vec![0, 1])).unwrap();
+        let got = tauri::async_runtime::block_on(mixed_audio(path.clone(), vec![0, 1], None)).unwrap();
         let got = PathBuf::from(got);
         assert!(got.starts_with(cache_dir().unwrap()) && got.extension().unwrap() == "m4a");
         let (beep, layout) = beep_and_layout(&got);
         assert_eq!(layout, "aac,2", "one stereo AAC track");
         assert!((beep - 1.5).abs() < 0.012, "the beep plays at 1.5 s on the video's clock, got {beep}");
         // The same request is served from the cache.
-        assert_eq!(tauri::async_runtime::block_on(mixed_audio(path.clone(), vec![0, 1])).unwrap(), got.to_string_lossy());
+        assert_eq!(tauri::async_runtime::block_on(mixed_audio(path.clone(), vec![0, 1], None)).unwrap(), got.to_string_lossy());
         // Just the second track (as for the Mix track of an old clip).
-        let only = tauri::async_runtime::block_on(mixed_audio(path, vec![1])).unwrap();
+        let only = tauri::async_runtime::block_on(mixed_audio(path.clone(), vec![1], None)).unwrap();
         assert_ne!(only, got.to_string_lossy());
         assert!((beep_and_layout(Path::new(&only)).0 - 1.5).abs() < 0.012);
-        for f in [got, PathBuf::from(only)] {
+        // The editor's levels: the beep's track muted, so no beep; a new file, not the cached one.
+        let muted = tauri::async_runtime::block_on(mixed_audio(path.clone(), vec![0, 1], Some(vec![1.0, 0.0]))).unwrap();
+        assert_ne!(muted, got.to_string_lossy());
+        // (Silent all through: the only "end of silence" silencedetect reports is the file's end.)
+        let b = beep_and_layout(Path::new(&muted)).0;
+        assert!(b < 0.0 || b > 3.9, "no beep with its track muted, got {b}");
+        // A single track at half level is still that track, beep and all.
+        let half = tauri::async_runtime::block_on(mixed_audio(path, vec![1], Some(vec![0.5]))).unwrap();
+        assert!((beep_and_layout(Path::new(&half)).0 - 1.5).abs() < 0.012);
+        for f in [got, PathBuf::from(only), PathBuf::from(muted), PathBuf::from(half)] {
             let _ = std::fs::remove_file(f);
         }
     }

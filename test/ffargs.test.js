@@ -7,7 +7,7 @@ import path from 'node:path';
 import {
   parseProbe, planExport, buildExportArgs, pickEncoder, snapToKeyframe, atempoChain,
   evenSplitPoints, nearestKeyframe, partsFromPoints, zoomAt, parseDuration, fixedSplitPoints, canExactCopy,
-  buildProxyArgs, ENCODER_CANDIDATES, parseTime, formatTime, soundTracks,
+  buildProxyArgs, ENCODER_CANDIDATES, parseTime, formatTime, soundTracks, heardTracks, mixTrack, separateTracks,
 } from '../src/ffargs.js';
 
 const dir = process.argv[2] || '/tmp/qc-test';
@@ -435,6 +435,19 @@ check('zoomAt: halfway up the ramp is 1.5x', Math.abs(zoomAt([zoom2x], 3.3).scal
   check('soundTracks: unnamed or other names -> all', same(soundTracks(probeOf([null, null])), [0, 1]) && same(soundTracks(probeOf(['Mixer', 'Mix 2', 'SoundHandler'])), [0, 1, 2]));
   check('soundTracks: no audio -> none', same(soundTracks(probeOf([])), []));
 
+  // The editor's track choice: the Mix track, or its parts at their own levels.
+  const mixed = probeOf(['Mix', 'Game', 'PC sounds', 'Mic']);
+  check('mixTrack / separateTracks: Mix first, then its parts', mixTrack(mixed) === 0 && same(separateTracks(mixed), [1, 2, 3])
+    && mixTrack(probeOf(['Game', 'Mic'])) === -1 && same(separateTracks(probeOf(['Game', 'Mic'])), [0, 1]) && mixTrack(probeOf(['Mix'])) === -1);
+  check('heardTracks: no choice -> the same tracks as soundTracks, at full level',
+    same(heardTracks(mixed), [{ track: 0, volume: 1 }]) && same(heardTracks(probeOf(['Game', 'Mic'])), [{ track: 0, volume: 1 }, { track: 1, volume: 1 }]));
+  check('heardTracks: Mix picked -> the Mix track; levels of the parts don\'t touch it', same(heardTracks(mixed, { separate: false, volumes: [, 0, 0, 0] }), [{ track: 0, volume: 1 }]));
+  check('heardTracks: separate -> the parts, each at its level (missing = 100%)',
+    same(heardTracks(mixed, { separate: true, volumes: [, 1, 0, 0.5] }), [{ track: 1, volume: 1 }, { track: 2, volume: 0 }, { track: 3, volume: 0.5 }])
+    && same(heardTracks(mixed, { separate: true, volumes: [] }).map((h) => h.volume), [1, 1, 1]));
+  check('heardTracks: no Mix track -> every track at its level, "separate" or not',
+    same(heardTracks(probeOf(['Game', 'Mic']), { separate: false, volumes: [0.5] }), [{ track: 0, volume: 0.5 }, { track: 1, volume: 1 }]));
+
   // How each layout is planned (no ffmpeg needed).
   const trim = { inT: 2, outT: 7.5, keyframeIn: 2, sfx: [], origVolume: 1 };
   const plan = (names, edit = {}) => {
@@ -475,6 +488,19 @@ check('zoomAt: halfway up the ramp is 1.5x', Math.abs(zoomAt([zoom2x], 3.3).scal
   const slow2 = plan(['PC sound', 'Mic'], { slow: { enabled: true, start: 3, end: 4, speed: 0.5 } });
   check('plan 2 tracks + slow-mo: mixed before the speed change', slow2.mode === 'reencode' && /amix=inputs=2[^;]*\[amerged\];\[amerged\]asplit/.test(slow2.graph), slow2.graph);
   check('plan 2 tracks + slow-mo: the summary says the tracks are mixed', slow2.summary.endsWith('; 2 audio tracks mixed into one'), slow2.summary);
+  const sepOld = plan(['Mix', 'Game', 'Mic'], { tracks: [{ track: 1, volume: 1 }, { track: 2, volume: 1 }] });
+  check('plan Mix clip, separate tracks: Game and Mic mixed, not the Mix track', sepOld.mode === 'copy-video' && same(sepOld.audioTracks, [1, 2])
+    && /\[1:a:1\].*\[1:a:2\].*amix=inputs=2/.test(sepOld.graph) && !sepOld.graph.includes('1:a:0') && sepOld.maps.length === 2 && sepOld.onlyMixing, sepOld.graph);
+  const sepMute = plan(['Mix', 'Game', 'Mic'], { tracks: [{ track: 1, volume: 1 }, { track: 2, volume: 0 }] });
+  check('plan separate tracks, mic muted: the mic at volume 0 in the mix, game untouched', /stereo\[am0\]/.test(sepMute.graph)
+    && /stereo,volume=0\[am1\]/.test(sepMute.graph) && !sepMute.onlyMixing && sepMute.summary.includes('audio remixed'), sepMute.graph);
+  const sepKeep = plan(['Mix', 'Game', 'Mic'], { keepTracks: true, tracks: [{ track: 1, volume: 1 }, { track: 2, volume: 1 }] });
+  check('plan separate tracks + keep separate, levels untouched: every track copied', sepKeep.mode === 'copy' && same(sepKeep.maps, ['0:V:0', '0:a?']), `${sepKeep.maps}`);
+  const sepKeepLvl = plan(['Mix', 'Game', 'Mic'], { keepTracks: true, tracks: [{ track: 1, volume: 0.5 }, { track: 2, volume: 1 }] });
+  check('plan separate tracks + keep separate + a level: mixed into one for the level', sepKeepLvl.mode === 'copy-video' && /volume=0.5\[am0\]/.test(sepKeepLvl.graph)
+    && sepKeepLvl.maps.length === 2, sepKeepLvl.graph);
+  const oneLvl = plan(['Game', 'Mic'], { keepTracks: true, tracks: [{ track: 1, volume: 0.5 }] });
+  check('plan one track at a level: a volume filter on it alone', oneLvl.graph === '[1:a:1]volume=0.5[alevel]' && oneLvl.maps.includes('[alevel]'), oneLvl.graph);
   const zoomOld = plan(['Mix', 'Game', 'Mic'], { zooms: [{ start: 3, end: 5, amount: 2, fx: 0.5, fy: 0.5, ease: 'smooth' }] });
   check('plan Mix + zoom: picture re-encoded, the Mix track copied', zoomOld.mode === 'reencode' && zoomOld.maps.includes('0:a:0') && !zoomOld.aac, `${zoomOld.maps}`);
 
@@ -568,6 +594,15 @@ check('zoomAt: halfway up the ramp is 1.5x', Math.abs(zoomAt([zoom2x], 3.3).scal
   }
   const rkm = run('mixclip-keep', 'mixclip.mp4', { ...trim, keepTracks: true });
   if (rkm) check('mixclip keep-separate: all 3 tracks kept', rkm.plan.mode === 'copy' && rkm.res.info.audioCount === 3, audioCodecs(rkm));
+  // The editor's separate tracks of a Mix clip: Game alone (the Mic muted), from its own track.
+  const rsep = run('mixclip-separate', 'mixclip.mp4', { ...trim, tracks: [{ track: 1, volume: 1 }, { track: 2, volume: 0 }] });
+  if (rsep) {
+    const game = rms(rsep.outPath, 'game', 3.5, 1);
+    const mic = rms(rsep.outPath, 'mic', 3.5, 1);
+    const srcGameTrack = rms(path.join(dir, 'mixclip.mp4'), 'game', 5.5, 1, 'a:1');
+    check('mixclip separate, mic muted: one track, the game at its own level, no mic', rsep.res.info.audioCount === 1
+      && Math.abs(game - srcGameTrack) < 1 && mic < srcMixMic - 30, `game ${game.toFixed(1)} (track ${srcGameTrack.toFixed(1)}), mic ${mic.toFixed(1)} dB`);
+  }
   const rmk = run('mixclip-mkv', 'mixclip.mkv', { ...trim, keyframeIn: null });
   if (rmk) check('mixclip.mkv (names as titles): only the Mix track', rmk.res.info.audioCount === 1 && Math.abs(rms(rmk.outPath, 'game', 3.5, 1) - srcMixGame) < 1, audioCodecs(rmk));
 

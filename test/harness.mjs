@@ -14,9 +14,13 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const CSP = JSON.parse(fs.readFileSync(path.join(here, '../src-tauri/tauri.conf.json'), 'utf8')).app.security.csp;
 
 /** Mixes a video's audio `tracks` into one stereo sound: the same graph as mix_graph in main.rs. */
-const mixGraph = (tracks) => (tracks.length === 1 ? `[0:a:${tracks[0]}]`
-  : tracks.map((t, i) => `[0:a:${t}]aresample=async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo[m${i}];`).join('')
-    + `${tracks.map((_, i) => `[m${i}]`).join('')}amix=inputs=${tracks.length}:duration=longest:normalize=0,`);
+// As mix_graph in main.rs: `volumes` (optional) are the editor's level for each track.
+const mixGraph = (tracks, volumes) => {
+  const level = (i) => (volumes && Math.abs((volumes[i] ?? 1) - 1) > 1e-6 ? `volume=${Math.round(Math.max(0, volumes[i]) * 1e6) / 1e6}` : '');
+  return tracks.length === 1 ? `[0:a:${tracks[0]}]${level(0) ? `${level(0)},` : ''}`
+    : tracks.map((t, i) => `[0:a:${t}]aresample=async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo${level(i) ? `,${level(i)}` : ''}[m${i}];`).join('')
+      + `${tracks.map((_, i) => `[m${i}]`).join('')}amix=inputs=${tracks.length}:duration=longest:normalize=0,`;
+};
 
 /** An assertion: prints PASS / FAIL, and a FAIL makes the script exit with code 1. */
 export function check(name, cond, extra = '') {
@@ -59,10 +63,10 @@ export async function startApp({ src = process.argv[2] || path.join(here, '../sr
       return out;
     },
     // The preview sound of a video with several audio tracks (mixed_audio in main.rs).
-    mixed_audio: ({ path: p, tracks }) => {
-      const out = `/tmp/qc-demo/mix-${path.basename(p)}-${fs.statSync(p).mtimeMs}-${tracks.join('_')}.m4a`;
+    mixed_audio: ({ path: p, tracks, volumes }) => {
+      const out = `/tmp/qc-demo/mix-${path.basename(p)}-${fs.statSync(p).mtimeMs}-${tracks.join('_')}${volumes ? `-v${volumes.join('_')}` : ''}.m4a`;
       if (fs.existsSync(out)) return out;
-      execFileSync('ffmpeg', ['-v', 'error', '-y', '-nostdin', '-i', p, '-vn', '-sn', '-dn', '-filter_complex', `${mixGraph(tracks)}aresample=async=1:first_pts=0[a]`,
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-nostdin', '-i', p, '-vn', '-sn', '-dn', '-filter_complex', `${mixGraph(tracks, volumes)}aresample=async=1:first_pts=0[a]`,
         '-map', '[a]', '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-movflags', '+faststart', out]);
       return out;
     },

@@ -312,6 +312,7 @@
           <div class="tl-row" data-row="amp">
             <div class="tl-head">
               <span class="tl-label">Amplitude</span>
+              <button class="pill pick" id="tracks-pick" title="Play the Mix track, or the separate tracks it was made from" hidden><span id="tracks-label">Mix</span><svg class="caret"><use href="#i-chev-down"/></svg></button>
               <button class="pill pick" id="amp-pick" title="The video's own volume"><span id="amp-label">100%</span><svg class="caret"><use href="#i-chev-down"/></svg></button>
               <span class="tl-hint" id="amp-hint"></span>
             </div>
@@ -322,6 +323,8 @@
               </div>
             </div>
           </div>
+          <!-- The separate audio tracks, one row each, when they make up the sound (renderTrackRows) -->
+          <div id="tl-tracks"></div>
 
           <div class="tl-row" data-row="zoom">
             <div class="tl-head">

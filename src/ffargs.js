@@ -49,10 +49,35 @@ function trackName(stream) {
  * it's that track alone; mixing them all would play the game and the mic twice.
  */
 export function soundTracks(src) {
+  const mix = mixTrack(src);
+  return mix >= 0 ? [mix] : allTracks(src);
+}
+
+const allTracks = (src) => Array.from({ length: src.audioCount || 0 }, (_, i) => i);
+
+/** The index of a "Mix" track next to other tracks (so it already has them in it), or -1. */
+export function mixTrack(src) {
   const n = src.audioCount || 0;
   const mix = (src.audioNames || []).findIndex((name) => /^mix$/i.test(String(name || '').trim()));
-  if (n > 1 && mix >= 0 && mix < n) return [mix];
-  return Array.from({ length: n }, (_, i) => i);
+  return n > 1 && mix >= 0 && mix < n ? mix : -1;
+}
+
+/** The separate tracks: every track but a Mix track (with no Mix track, all of them). */
+export function separateTracks(src) {
+  const mix = mixTrack(src);
+  return allTracks(src).filter((i) => i !== mix);
+}
+
+/**
+ * What the edited sound is made of, as [{ track, volume }]. `choice` is the editor's
+ * { separate, volumes }: for a video with a Mix track, `separate` uses its separate tracks
+ * instead of it; `volumes` (by track index, 1 when missing; 0 mutes) set each separate
+ * track's level. No choice: the same tracks as soundTracks, at their own level.
+ */
+export function heardTracks(src, choice) {
+  const useMix = mixTrack(src) >= 0 && !(choice && choice.separate);
+  if (useMix) return soundTracks(src).map((track) => ({ track, volume: 1 }));
+  return separateTracks(src).map((track) => ({ track, volume: choice?.volumes?.[track] ?? 1 }));
 }
 
 /** Summarise ffprobe JSON into what the editor needs. */
@@ -233,12 +258,14 @@ export function snapToKeyframe(keyframes, t) {
 /**
  * Work out how an export will be done.
  * edit = { inT, outT, exact, keyframeIn, slow:{enabled,start,end,speed,muteAudio},
- *          sfx:[{path,at,volume}], origVolume, zooms, freezes:[{at, hold}], keepTracks }
+ *          sfx:[{path,at,volume}], origVolume, zooms, freezes:[{at, hold}], keepTracks,
+ *          tracks:[{track, volume}] }
  * A freeze holds the frame at source time `at` for `hold` seconds (with silence),
  * then carries on: it adds time to the video.
  * A source with several audio tracks gets one track with all of its sound (see soundTracks),
  * unless keepTracks: then they stay as they are when the sound is copied (sound effects,
- * volume, speed and freezes still need them mixed into one).
+ * volume, speed and freezes still need them mixed into one). `tracks` (see heardTracks) picks
+ * which tracks make up the sound and sets each one's level; by default, soundTracks at full.
  */
 export function planExport(src, edit) {
   const slowOn =
@@ -309,11 +336,14 @@ export function planExport(src, edit) {
   const origVolume = edit.origVolume ?? 1;
   // Several tracks into one, as players and Discord only play the first: a mix of the
   // tracks that make up the sound, or the one "Mix" track that already has them all.
-  const tracks = soundTracks(src);
+  const heard = src.audioCount > 0 ? edit.tracks || soundTracks(src).map((track) => ({ track, volume: 1 })) : [];
+  const tracks = heard.map((h) => h.track);
+  const trackVolumes = heard.map((h) => h.volume);
+  const trackLevels = trackVolumes.some((v) => Math.abs(v - 1) > 1e-6);
   const oneTrack = src.audioCount > 1 && !edit.keepTracks;
   const audioProcessed =
     sfx.length > 0 || Math.abs(origVolume - 1) > 1e-6 || ((slowOn || freezes.length > 0) && src.audioCount > 0) ||
-    (oneTrack && tracks.length > 1);
+    (oneTrack && tracks.length > 1) || trackLevels;
   // The source audio tracks that become the export's one sound track (copied when it's a single
   // track and nothing changes its sound, like a "Mix" track); null: every track copied as it is.
   const audioTracks = src.audioCount === 0 ? [] : !audioProcessed && !oneTrack ? null : tracks;
@@ -330,7 +360,7 @@ export function planExport(src, edit) {
   }
 
   // Only mixing the tracks: nothing else changes the sound.
-  const onlyMixing = mixesTracks && sfx.length === 0 && Math.abs(origVolume - 1) <= 1e-6 && !slowOn && freezes.length === 0;
+  const onlyMixing = mixesTracks && !trackLevels && sfx.length === 0 && Math.abs(origVolume - 1) <= 1e-6 && !slowOn && freezes.length === 0;
   let mode, summary;
   if (copyVideo && !audioProcessed) {
     mode = 'copy';
@@ -353,7 +383,7 @@ export function planExport(src, edit) {
     // Zooms relative to the output's start (before any slow-mo is applied).
     zooms: zoomsIn.map((z) => ({ ...z, start: z.start - start, end: z.end - start })),
     mode, summary, reasons, start, dur, outDuration, segments, sfx, ext,
-    audioProcessed, audioTracks, mixesTracks, mixTrackOnly, onlyMixing, origVolume, slowOn,
+    audioProcessed, audioTracks, trackVolumes: audioTracks ? trackVolumes : null, mixesTracks, mixTrackOnly, onlyMixing, origVolume, slowOn,
     freezes, segmented: slowOn || freezes.length > 0, mapTime,
     muteSlow: slowOn && !!edit.slow.muteAudio,
     snapDelta: copyVideo ? edit.inT - start : 0,
@@ -373,16 +403,25 @@ function audioGraph(src, plan, audioInput, sfxInputBase) {
   const g = [];
   let label;
   const tracks = plan.audioTracks || [];
+  // Each track's own level (heardTracks), when it isn't 100%.
+  const level = (i) => {
+    const v = plan.trackVolumes ? plan.trackVolumes[i] ?? 1 : 1;
+    return Math.abs(v - 1) > 1e-6 ? `volume=${fmt(v)}` : '';
+  };
   if (src.audioCount === 0) {
     g.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${fmt(plan.outDuration)}[abase]`);
     label = 'abase';
   } else if (tracks.length === 1) {
     label = `${audioInput}:a:${tracks[0]}`;
+    if (level(0)) {
+      g.push(`[${label}]${level(0)}[alevel]`);
+      label = 'alevel';
+    }
   } else {
     // amix ignores when each input starts, so a track that starts late (after the cut's start)
     // is padded with silence first. And each goes to stereo: amix takes one layout for all
     // its inputs, and a mono mic next to stereo game sound would turn the whole mix mono.
-    tracks.forEach((t, i) => g.push(`[${audioInput}:a:${t}]aresample=async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo[am${i}]`));
+    tracks.forEach((t, i) => g.push(`[${audioInput}:a:${t}]aresample=async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo${level(i) ? `,${level(i)}` : ''}[am${i}]`));
     g.push(`${tracks.map((_, i) => `[am${i}]`).join('')}amix=inputs=${tracks.length}:duration=longest:normalize=0[amerged]`);
     label = 'amerged';
   }

@@ -2,6 +2,7 @@ import {
   parseProbe, planExport, buildExportArgs, buildProxyArgs, pickEncoder, snapToKeyframe,
   ENCODER_CANDIDATES, ENCODERS, VENDOR_LABEL, formatTime, parseTime,
   evenSplitPoints, nearestKeyframe, partsFromPoints, zoomAt, zoomRamp, parseDuration, fixedSplitPoints, canExactCopy, soundTracks,
+  heardTracks, mixTrack, separateTracks,
 } from './ffargs.js';
 
 const T = window.__TAURI__;
@@ -53,6 +54,10 @@ const S = {
   justHeld: null,
   selectedSfx: null,
   origVolume: 1,
+  // The sound's tracks, for a video with several: { separate, volumes } (see heardTracks in ffargs.js).
+  // separate: play a Mix track's parts instead of it; volumes: each separate track's level, by index.
+  tracks: { separate: false, volumes: [] },
+  trackWaves: {}, // waveform URL per audio track index, for the track rows
   exact: false,
   keyframeIn: null,
   keyframeFor: null,
@@ -146,7 +151,7 @@ async function openVideo(path, { afterReplace = false } = {}) {
   mixOff();
   Object.assign(S, {
     path, info, usingProxy: false, inT: 0, outT: info.duration, sfx: [], selectedSfx: null, zooms: [], selectedZoom: null, freezes: [], selectedFreeze: null,
-    origVolume: 1, exact: !canExactCopy(info), keyframeIn: null, keyframeFor: null, thumbs: null, detail: null, wave: null, confirmReplace: false,
+    origVolume: 1, tracks: { separate: false, volumes: [] }, trackWaves: {}, exact: !canExactCopy(info), keyframeIn: null, keyframeFor: null, thumbs: null, detail: null, wave: null, confirmReplace: false,
     loop: { a: null, b: null }, mag: { scale: 1, x: 0, y: 0 }, quick: null,
     view: { start: 0, end: Math.max(info.duration, 0.1) },
   });
@@ -699,26 +704,40 @@ mixEl.addEventListener('error', () => {
   mixOff();
   if (heard) toast("Couldn't play the mixed sound, so you hear the first audio track only", 5000);
 });
-/** A video with several audio tracks: have them mixed, then play that (see above). */
+/** A video with several audio tracks: have the tracks it sounds like mixed (heardTracks: the
+ *  Mix track, or the separate ones at the levels set in the editor), then play that (see above).
+ *  Called again when those change: the sound you hear carries on until the new mix is ready. */
+let mixSeq = 0;
 async function loadMixedSound(token) {
   if (!S.info || S.info.audioCount < 2) return; // the video's own sound is all of it
+  const seq = ++mixSeq;
+  const heard = heardTracks(S.info, S.tracks);
+  const volumes = heard.some((h) => Math.abs(h.volume - 1) > 1e-6) ? heard.map((h) => h.volume) : null;
+  const current = () => seq === mixSeq && token === S.openToken;
   try {
-    const file = await invoke('mixed_audio', { path: S.path, tracks: soundTracks(S.info) });
-    const url = file && token === S.openToken ? await invoke('media_url', { path: file }) : null;
-    if (!url || token !== S.openToken) return;
+    const file = await invoke('mixed_audio', { path: S.path, tracks: heard.map((h) => h.track), volumes });
+    const url = file && current() ? await invoke('media_url', { path: file }) : null;
+    if (!url || !current()) return;
+    const swap = MIX.state === 'on'; // already the sound: switch files where it is
+    if (swap) mixEl.pause();
     mixEl.src = url;
     await new Promise((resolve, reject) => {
       mixEl.addEventListener('canplay', resolve, { once: true });
       mixEl.addEventListener('error', reject, { once: true });
     });
-    if (token !== S.openToken) return;
-    mixState('pending');
+    if (!current()) return;
+    if (!swap) mixState('pending');
     MIX.jumps = 0;
     applySound();
     mixFollow();
   } catch {
     // Not mixed (or another video was opened): the video's own sound plays, as it always did.
   }
+}
+/** The editor changed which tracks are heard or their levels. */
+function tracksChanged() {
+  syncAll();
+  loadMixedSound(S.openToken);
 }
 
 let lastT = 0;
@@ -1040,9 +1059,10 @@ function renderTimeline() {
   audio.classList.toggle('none', has && !hasAudio);
   audio.classList.toggle('boost', hasAudio && S.origVolume > 1.001);
   audio.classList.toggle('muted', hasAudio && S.origVolume < 0.001);
-  const mixOf = has && S.info.audioCount > 1 ? soundTracks(S.info) : [];
+  const mixOf = has && S.info.audioCount > 1 ? heardTracks(S.info, S.tracks).map((h) => h.track) : [];
+  const fromMix = mixOf.length === 1 && mixOf[0] === mixTrack(S.info);
   $('#tl-audio-label').textContent = !has ? '' : !hasAudio ? 'No sound in this video'
-    : `Video sound${mixOf.length > 1 ? ` · ${mixOf.length} tracks` : mixOf.length ? ' · Mix track' : ''}${Math.abs(S.origVolume - 1) > 1e-6 ? ` · ${Math.round(S.origVolume * 100)}%` : ''}`;
+    : `Video sound${mixOf.length > 1 ? ` · ${mixOf.length} tracks` : fromMix ? ' · Mix track' : mixOf.length ? ` · ${trackLabel(mixOf[0])}` : ''}${Math.abs(S.origVolume - 1) > 1e-6 ? ` · ${Math.round(S.origVolume * 100)}%` : ''}`;
   // Keep the label inside the part that gets exported.
   $('#lane-audio .clip-label').style.left = `${clamp(xi + 18, 8, Math.max(8, w - 160))}px`;
   const img = $('#tl-wave-img');
@@ -1053,6 +1073,7 @@ function renderTimeline() {
     img.style.webkitMaskImage = img.style.maskImage = `url('${S.wave}')`;
     img.style.transform = `scaleY(${clamp(S.origVolume / 2, 0.02, 1)})`;
   }
+  renderTrackRows(w, xi);
 
   if (has) {
     const span = S.view.end - S.view.start;
@@ -1448,6 +1469,7 @@ function currentEdit() {
     freezes: S.freezes.map(({ at, hold }) => ({ at, hold })),
     origVolume: S.origVolume,
     keepTracks: !!settings.keepTracks,
+    tracks: heardTracks(S.info, S.tracks),
   };
 }
 
@@ -1487,9 +1509,15 @@ function tracksNote(plan, where = 'Advanced') {
   if (n < 2) return '';
   if (!plan.audioTracks) return `Keeps its ${n} audio tracks separate, as in the original (most players only play the first).`;
   if (plan.mixTrackOnly) return `Its sound is its Mix track, which already has the other ${n - 1} in it.`;
-  if (settings.keepTracks) return `Its ${n} audio tracks are mixed into one, as the sound changes need them together.`;
-  return `Its ${n} audio tracks are mixed into one, which every player plays (${where} keeps them separate).`;
+  // Not every track (a Mix track's parts): name the ones that are mixed.
+  const which = plan.audioTracks.length < n ? `${listNames(plan.audioTracks.map(trackLabel))} tracks` : `${n} audio tracks`;
+  if (settings.keepTracks) return `Its ${which} are mixed into one, as the sound changes need them together.`;
+  return `Its ${which} are mixed into one, which every player plays (${where} keeps them separate).`;
 }
+/** An audio track's name as the editor shows it: its own ("Game", "Mic"), else "Track 2". */
+const trackLabel = (i) => (S.info.audioNames && S.info.audioNames[i]) || `Track ${i + 1}`;
+/** "A", "A and B", "A, B and C". */
+const listNames = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 function setKeepTracks(on) {
   settings.keepTracks = !!on;
   saveSettings();
@@ -3085,6 +3113,9 @@ function renderRows() {
   $('#amp-pick').disabled = !hasAudio;
   $('#amp-label').textContent = pct(S.origVolume);
   $('#amp-hint').textContent = !has ? '' : !hasAudio ? 'This video has no sound' : S.origVolume > 1.001 ? 'Loud parts may distort' : '';
+  // A Mix track next to its parts: which of the two makes the sound
+  $('#tracks-pick').hidden = !(has && mixTrack(S.info) >= 0);
+  $('#tracks-label').textContent = S.tracks.separate ? 'Separate' : 'Mix';
   // Zoom: controls for the selected zoom
   if (!selectedZoom() && S.zooms.length) {
     const t = currentT();
@@ -3135,6 +3166,83 @@ bindTimeField($('#out-time'), (t) => setOut(t));
 $('#btn-reset-trim').addEventListener('click', () => { S.inT = 0; S.outT = duration(); afterTrimChange(); });
 // Amplitude
 $('#amp-pick').addEventListener('click', (e) => openMenu(e.currentTarget, volumeItems(S.origVolume, (v) => { S.origVolume = v; syncAll(); })));
+$('#tracks-pick').addEventListener('click', (e) => {
+  const parts = listNames(separateTracks(S.info).map(trackLabel));
+  const pick = (separate) => () => {
+    if (S.tracks.separate === separate) return;
+    S.tracks.separate = separate;
+    tracksChanged();
+  };
+  openMenu(e.currentTarget, [
+    { title: 'Sound from' },
+    { label: 'Mix track', hint: 'everything, as recorded', on: !S.tracks.separate, run: pick(false) },
+    { label: 'Separate tracks', hint: parts, on: S.tracks.separate, run: pick(true) },
+  ]);
+});
+// Track rows: each separate track's level (Mute is one of them)
+$('#tl-tracks').addEventListener('click', (e) => {
+  const btn = e.target.closest('.track-vol');
+  if (!btn || !S.path) return;
+  const t = Number(btn.closest('.track-row').dataset.track);
+  openMenu(btn, volumeItems(S.tracks.volumes[t] ?? 1, (v) => { S.tracks.volumes[t] = v; tracksChanged(); }));
+});
+
+/**
+ * One row per separate audio track under Amplitude, when they make up the sound: a video with
+ * several tracks and no Mix track, or "Separate tracks" picked. Each has its level and its own
+ * waveform; clicking the lane scrubs, like the other lanes. `w` is the lane width, `xi` where
+ * the kept part starts (for the label).
+ */
+function renderTrackRows(w, xi) {
+  const box = $('#tl-tracks');
+  const has = !!S.path && S.info.audioCount > 1;
+  const list = has && (mixTrack(S.info) < 0 || S.tracks.separate) ? separateTracks(S.info) : [];
+  const key = list.length ? `${S.openToken}|${list.join(',')}` : '';
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    box.replaceChildren(...list.map((t) => {
+      const row = document.createElement('div');
+      row.className = 'tl-row track-row';
+      row.dataset.track = t;
+      row.innerHTML = `<div class="tl-head"><span class="tl-label tl-sub"></span>`
+        + `<button class="pill pick track-vol" title="This track's volume"><span class="track-vol-label">100%</span><svg class="caret"><use href="#i-chev-down"/></svg></button>`
+        + `<span class="tl-hint"></span></div>`
+        + `<div class="lane track-lane"><div class="track-clip"><div class="track-wave"></div>`
+        + `<span class="clip-label"><svg><use href="#i-speaker"/></svg><span class="track-name"></span></span></div></div>`;
+      row.querySelector('.tl-label').textContent = row.querySelector('.track-name').textContent = trackLabel(t);
+      return row;
+    }));
+    for (const t of list) if (!S.trackWaves[t]) loadTrackWave(S.openToken, t);
+  }
+  for (const row of box.children) {
+    const t = Number(row.dataset.track);
+    const v = S.tracks.volumes[t] ?? 1;
+    row.querySelector('.track-vol-label').textContent = pct(v);
+    row.querySelector('.tl-hint').textContent = v > 1.001 ? 'Loud parts may distort' : '';
+    const clip = row.querySelector('.track-clip');
+    clip.classList.toggle('muted', v < 0.001);
+    clip.classList.toggle('boost', v > 1.001);
+    row.querySelector('.clip-label').style.left = `${clamp(xi + 18, 8, Math.max(8, w - 160))}px`;
+    const img = row.querySelector('.track-wave');
+    img.hidden = !S.trackWaves[t];
+    if (!img.hidden) {
+      img.style.width = `${(w * duration()) / (S.view.end - S.view.start || 1)}px`;
+      img.style.left = `${tToX(0)}px`;
+      img.style.webkitMaskImage = img.style.maskImage = `url('${S.trackWaves[t]}')`;
+      img.style.transform = `scaleY(${clamp(v / 2, 0.02, 1)})`;
+    }
+  }
+}
+async function loadTrackWave(token, t) {
+  try {
+    const file = await invoke('waveform', { path: S.path, tracks: [t], width: 4000, height: 120 });
+    if (!file || token !== S.openToken) return;
+    S.trackWaves[t] = await invoke('media_url', { path: file });
+    renderTimeline();
+  } catch {
+    // The waveform is a nice-to-have.
+  }
+}
 
 // Zoom
 $('#zoom-add').addEventListener('click', addZoomAtPlayhead);

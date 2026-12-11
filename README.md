@@ -33,6 +33,8 @@ Clipster checks for updates when it starts. When there's a new version, a **New 
 
 A clip that already has a track named "Mix" next to others (older Clipster and recorder exports) uses just that track for the preview, the waveform and the mixed export, so nothing is heard twice. `soundTracks` in `src/ffargs.js` makes that choice for all of them.
 
+In the editor, the Amplitude row of such a clip has a **Mix / Separate** choice. Separate plays and exports the tracks the Mix was made from (for a rewind recording: Game, PC sounds and Mic) instead, each in its own row under Amplitude with its own volume, so you can mute or turn down one of them. A video with several tracks and no Mix track shows those rows straight away. `heardTracks` in `src/ffargs.js` turns the choice into the tracks and levels that the preview, the export and the waveform use.
+
 ## Development
 
 Tauri 2 (Rust) + plain HTML/JS UI, driving ffmpeg.
