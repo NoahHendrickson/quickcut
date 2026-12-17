@@ -40,7 +40,7 @@ const saveLibrary = () => localStorage.setItem('qc.library', JSON.stringify(libr
 const S = {
   path: null,
   info: null,
-  siblings: [],
+  siblings: [], // the videos in this one's folder, by name: [{path, name, size, modified}] (see Clips)
   usingProxy: false,
   inT: 0,
   outT: 0,
@@ -171,10 +171,7 @@ async function openVideo(path, { afterReplace = false } = {}) {
   netRetries = 0;
   video.src = await invoke('media_url', { path });
   video.currentTime = 0;
-  invoke('sibling_videos', { path }).then((list) => {
-    if (token !== S.openToken) return;
-    S.siblings = list; // for PgUp / PgDn
-  });
+  loadSiblings(token);
   loadFilmstrip(token);
   loadWaveform(token);
   loadMixedSound(token);
@@ -192,10 +189,14 @@ function describe(i) {
   return parts.join(' · ');
 }
 
+/** The clip `delta` places away in this video's folder (by name), or null at either end. */
+function sibling(delta) {
+  const idx = S.siblings.findIndex((v) => v.path === S.path);
+  return idx >= 0 ? S.siblings[idx + delta] || null : null;
+}
 function gotoSibling(delta) {
-  const idx = S.siblings.indexOf(S.path);
-  const next = S.siblings[idx + delta];
-  if (idx >= 0 && next) openVideo(next);
+  const next = sibling(delta);
+  if (next) openVideo(next.path);
 }
 
 // The webview can't decode every codec (e.g. HEVC without the Windows HEVC
@@ -205,6 +206,7 @@ async function fallbackToProxy() {
   if (S.usingProxy || !S.path || S.busy) return;
   const token = S.openToken;
   S.usingProxy = true;
+  video.pause(); // the original can't be shown: nothing plays until the preview copy is ready
   try {
     const [proxy, exists, part] = await invoke('proxy_path', { path: S.path });
     if (!exists) {
@@ -229,6 +231,7 @@ async function fallbackToProxy() {
     const t = video.currentTime;
     video.src = await invoke('media_url', { path: proxy });
     video.currentTime = t;
+    if (playWhenReady === token) video.play().catch(() => {});
     syncAll(); // shows the "Preview copy" label
   } catch (e) {
     overlay(null);
@@ -1805,7 +1808,7 @@ let idleTimer = null;
 function controlsInUse() {
   const bar = $('#watchbar');
   const typing = document.activeElement && bar.contains(document.activeElement) && document.activeElement.matches('input:not([type="range"])');
-  return S.mode !== 'watch' || !S.path || !!S.quick || pointerOverBar() || !!popMenu
+  return S.mode !== 'watch' || !S.path || !!S.quick || pointerOverBar() || !!popMenu || clipsOpen()
     || !!document.querySelector('dialog[open]') || scrub.classList.contains('drag') || quickDragging || typing;
 }
 function hideControls() {
@@ -1866,6 +1869,7 @@ function renderWatchTime(t) {
   time.title = `${settings.showFrames ? fmt(t) : `Frame ${n.toLocaleString()}`} of ${frameCount().toLocaleString()} · ${Math.round(fps() * 100) / 100} fps\nClick to show ${settings.showFrames ? 'the time' : 'frame numbers'}`;
 }
 function renderWatch() {
+  renderClips();
   const r = S.watchRate;
   $('#w-speed-label').textContent = fmtRate(r);
   $('#w-speed').classList.toggle('changed', Math.abs(r - 1) > 1e-6);
@@ -2146,6 +2150,7 @@ $('#w-mag').addEventListener('click', resetMag);
 vframe.addEventListener('wheel', (e) => {
   if (S.mode !== 'watch' || !S.path) return;
   e.preventDefault();
+  if (swipeWheel(e)) return; // two fingers sideways: previous / next clip
   const r = vframe.getBoundingClientRect();
   magnifyAt(Math.exp(-e.deltaY * 0.002), e.clientX - r.left, e.clientY - r.top);
 }, { passive: false });
@@ -2155,28 +2160,269 @@ vframe.addEventListener('pointerdown', (e) => {
   const y0 = e.clientY;
   const m0 = { ...S.mag };
   let moved = false;
+  let swiped = false; // a finger moving sideways over a picture that isn't zoomed in
   vframe.setPointerCapture(e.pointerId);
   const move = (ev) => {
     if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 4) moved = true;
-    if (!moved || S.mag.scale <= 1.0001) return;
+    if (!moved) return;
+    if (S.mag.scale <= 1.0001) {
+      if (e.pointerType === 'touch' && canSwipe() && (swiped || Math.abs(ev.clientX - x0) > Math.abs(ev.clientY - y0))) {
+        swiped = true;
+        swipeFollow(x0 - ev.clientX);
+      }
+      return;
+    }
     document.body.classList.add('panning');
     S.mag.x = m0.x + (ev.clientX - x0);
     S.mag.y = m0.y + (ev.clientY - y0);
     clampMag();
   };
-  const up = () => {
+  const up = (ev) => {
     document.body.classList.remove('panning');
     vframe.removeEventListener('pointermove', move);
     vframe.removeEventListener('pointerup', up);
-    if (!moved) togglePlay(); // click the picture to play / pause, like most players
+    vframe.removeEventListener('pointercancel', up);
+    if (swiped) swipeRelease(ev.type === 'pointercancel' ? 0 : x0 - ev.clientX, TOUCH_SWIPE);
+    else if (!moved && ev.type === 'pointerup') togglePlay(); // click the picture to play / pause, like most players
   };
   vframe.addEventListener('pointermove', move);
   vframe.addEventListener('pointerup', up);
+  vframe.addEventListener('pointercancel', up);
 });
 vframe.addEventListener('dblclick', () => {
   if (S.mode === 'watch' && S.path) toggleFullscreen();
 });
 new ResizeObserver(() => { clampMag(); lastMagCss = ''; }).observe(vframe);
+
+// ---------------------------------------------------------------------------
+// Clips: the other videos in this one's folder, by name. Swipe sideways on the video (two fingers
+// on a touchpad, a finger on a touch screen), click the arrows at its edges or press PgUp / PgDn
+// for the previous / next one, which starts playing. The tray (C) shows them all.
+// ---------------------------------------------------------------------------
+async function loadSiblings(token = S.openToken) {
+  if (!S.path) return;
+  const list = await invoke('sibling_videos', { path: S.path }).catch(() => null);
+  if (!list || token !== S.openToken) return;
+  S.siblings = list;
+  renderClips();
+  if (clipsOpen()) renderClipsTray();
+}
+// New recordings show up when you come back to the window.
+window.addEventListener('focus', () => S.path && loadSiblings());
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const WHEEL_SWIPE = 120; // px of sideways scrolling that goes to the next clip
+const TOUCH_SWIPE = 80; // px a finger moves sideways
+const canSwipe = () => S.mode === 'watch' && !!S.path && !S.quick && S.mag.scale <= 1.0001 && !working();
+let changingClip = false; // the picture is sliding out to one clip and in with the next
+let playWhenReady = 0; // the open token of a clip that should start playing when it can
+
+/** While swiping, the picture follows the fingers (dx > 0: towards the next clip). Past either end of
+ *  the folder it only gives a little, like a rubber band. */
+function swipeFollow(dx) {
+  if (changingClip) return;
+  const dir = Math.sign(dx);
+  const shift = sibling(dir)
+    ? -dx * 0.4
+    : -dir * 36 * (1 - Math.exp(-Math.abs(dx) / 120));
+  vframe.style.translate = `${shift}px 0`;
+  vframe.style.opacity = sibling(dir) ? String(1 - Math.min(0.3, Math.abs(dx) / 800)) : '';
+}
+/** Not far enough: the picture springs back to where it was. */
+function swipeBack() {
+  if (changingClip || !vframe.style.translate) return;
+  const from = { translate: vframe.style.translate, opacity: vframe.style.opacity || '1' };
+  vframe.style.translate = vframe.style.opacity = '';
+  vframe.animate([from, { translate: '0px 0', opacity: '1' }], { duration: 220, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' });
+}
+/** The fingers let go after moving dx sideways. */
+function swipeRelease(dx, far) {
+  if (Math.abs(dx) >= far) stepClip(Math.sign(dx));
+  else swipeBack();
+}
+function atEndToast(delta) {
+  if (S.siblings.length > 1) toast(delta > 0 ? 'That was the last clip in this folder' : 'This is the first clip in this folder', 1500);
+}
+
+// Two fingers on a touchpad arrive as wheel events. One gesture is a run of them with no pause; it
+// counts as sideways or not from its first few pixels, so zooming (up / down) never changes clip.
+let wheelSwipe = null; // { dx, dy, axis: null | 'x' | 'y', done, timer }
+/** Handles a wheel event on the video if it's part of a sideways swipe (returns true). */
+function swipeWheel(e) {
+  if (e.ctrlKey) return false; // a pinch: zoom
+  const g = (wheelSwipe ||= { dx: 0, dy: 0, axis: null, done: false, timer: 0 });
+  clearTimeout(g.timer);
+  g.timer = setTimeout(() => {
+    wheelSwipe = null;
+    if (g.axis !== 'x' || g.done) return;
+    if (Math.abs(g.dx) >= WHEEL_SWIPE && canSwipe()) atEndToast(Math.sign(g.dx)); // pushed past the end
+    swipeBack();
+  }, 160);
+  const unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1; // lines / pages to pixels
+  g.dx += e.deltaX * unit;
+  g.dy += e.deltaY * unit;
+  if (!g.axis) {
+    if (Math.abs(g.dx) + Math.abs(g.dy) < 8) return true; // not sure of the direction yet: neither zoom nor swipe
+    g.axis = Math.abs(g.dx) > Math.abs(g.dy) ? 'x' : 'y';
+  }
+  if (g.axis !== 'x') return false;
+  if (g.done || !canSwipe()) return true;
+  const dir = Math.sign(g.dx);
+  if (Math.abs(g.dx) >= WHEEL_SWIPE && sibling(dir)) {
+    g.done = true; // the rest of this gesture (and its momentum) does nothing more
+    stepClip(dir);
+  } else {
+    swipeFollow(g.dx);
+  }
+  return true;
+}
+
+/** Previous (-1) / next (1) clip in the folder. */
+function stepClip(delta) {
+  const next = sibling(delta);
+  if (!next) {
+    swipeBack();
+    return atEndToast(delta);
+  }
+  showClip(next.path, delta);
+}
+/** Open another clip of this folder and play it. The picture slides out towards `dir` (-1 / 1) and the
+ *  new one slides in from the other side. */
+async function showClip(path, dir) {
+  if (changingClip || path === S.path) return;
+  if (working()) { swipeBack(); return openVideo(path); } // says why it can't
+  changingClip = true;
+  try {
+    const still = reduceMotion.matches;
+    const travel = still ? 0 : Math.min(vframe.clientWidth * 0.25, 240);
+    const from = { translate: vframe.style.translate || '0px 0', opacity: vframe.style.opacity || '1' };
+    const gone = { translate: still ? from.translate : `${-dir * travel}px 0`, opacity: '0' };
+    Object.assign(vframe.style, gone);
+    await vframe.animate([from, gone], { duration: 140, easing: 'cubic-bezier(0.4, 0, 1, 1)' }).finished.catch(() => {});
+    const shown = new Promise((resolve) => {
+      video.addEventListener('loadeddata', resolve, { once: true });
+      setTimeout(resolve, 700); // didn't open (it says why), or it's slow: show what's there
+    });
+    await openVideo(path);
+    playWhenReady = S.openToken; // a preview copy plays once it's made (fallbackToProxy)
+    await shown;
+    if (S.path === path && !S.usingProxy && video.paused) togglePlay();
+    Object.assign(vframe.style, { translate: '', opacity: '' });
+    await vframe.animate([{ translate: `${dir * travel}px 0`, opacity: '0' }, { translate: '0px 0', opacity: '1' }],
+      { duration: 220, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' }).finished.catch(() => {});
+  } finally {
+    Object.assign(vframe.style, { translate: '', opacity: '' });
+    changingClip = false;
+  }
+}
+
+// The arrows at the video's edges: shown while the mouse is near that edge.
+const stage = $('#stage');
+stage.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch') return;
+  const r = stage.getBoundingClientRect();
+  const x = e.clientX - r.left;
+  const near = clamp(r.width * 0.18, 72, 180);
+  document.body.classList.toggle('near-left', x < near);
+  document.body.classList.toggle('near-right', x > r.width - near);
+}, { passive: true });
+stage.addEventListener('pointerleave', () => document.body.classList.remove('near-left', 'near-right'));
+$('#clip-prev').addEventListener('click', () => stepClip(-1));
+$('#clip-next').addEventListener('click', () => stepClip(1));
+// A mouse's back / forward buttons
+document.addEventListener('mouseup', (e) => {
+  if ((e.button !== 3 && e.button !== 4) || S.mode !== 'watch' || !S.path || S.quick || document.querySelector('dialog[open]')) return;
+  e.preventDefault();
+  stepClip(e.button === 3 ? -1 : 1);
+});
+
+/** Arrows, the tray button and the tray's highlighted clip follow the open video. */
+function renderClips() {
+  const watching = S.mode === 'watch' && !!S.path;
+  const prev = watching && !S.quick && sibling(-1);
+  const next = watching && !S.quick && sibling(1);
+  $('#clip-prev').classList.toggle('can', !!prev);
+  $('#clip-next').classList.toggle('can', !!next);
+  $('#clip-prev').disabled = !prev;
+  $('#clip-next').disabled = !next;
+  $('#clip-prev').title = prev ? `Previous clip: ${prev.name} (PgUp)` : '';
+  $('#clip-next').title = next ? `Next clip: ${next.name} (PgDn)` : '';
+  $('#w-clips').disabled = !S.path;
+  if (clipsOpen() && (!watching || S.quick)) setClipsOpen(false);
+  if (clipsOpen()) markCurrentClip();
+}
+
+const clipsTray = $('#clips');
+const clipsRow = $('#clips-row');
+const clipsOpen = () => clipsTray.classList.contains('open');
+// Thumbnails load as their cards scroll into view: a folder can hold hundreds of clips.
+const clipThumbs = new IntersectionObserver((entries) => {
+  for (const en of entries) {
+    if (!en.isIntersecting) continue;
+    clipThumbs.unobserve(en.target);
+    en.target.loadThumb?.();
+  }
+}, { root: clipsRow, rootMargin: '0px 400px' });
+function setClipsOpen(on) {
+  if (on && (!S.path || S.mode !== 'watch' || S.quick)) return;
+  if (on === clipsOpen()) return;
+  clipsTray.classList.toggle('open', on);
+  clipsTray.inert = !on;
+  $('#w-clips').setAttribute('aria-expanded', String(on));
+  $('#w-clips').classList.toggle('on', on);
+  if (on) {
+    renderClipsTray();
+    markCurrentClip(true);
+    loadSiblings(); // anything new in the folder
+  } else if (clipsTray.contains(document.activeElement)) {
+    document.activeElement.blur();
+  }
+  wakeControls();
+}
+function renderClipsTray() {
+  fillGrid(clipsRow, S.siblings, () => ({ lazy: clipThumbs, open: (v) => openFromTray(v) }));
+  const dir = S.path ? dirname(S.path) : '';
+  $('#clips-folder').textContent = basename(dir) || dir;
+  $('#clips-folder').title = dir;
+  markCurrentClip();
+}
+/** Highlight the open clip and bring it into view (jump: no scrolling animation). */
+function markCurrentClip(jump = false) {
+  let cur = null;
+  for (const card of clipsRow.children) {
+    const on = card.dataset.path === S.path;
+    card.classList.toggle('current', on);
+    if (on) cur = card;
+  }
+  const i = S.siblings.findIndex((v) => v.path === S.path);
+  $('#clips-count').textContent = i >= 0 ? `${i + 1} of ${S.siblings.length}` : `${S.siblings.length} clips`;
+  if (!cur || (!jump && clipsRow.dataset.shown === S.path)) return;
+  clipsRow.dataset.shown = S.path;
+  const left = cur.offsetLeft - (clipsRow.clientWidth - cur.offsetWidth) / 2;
+  clipsRow.scrollTo({ left, behavior: jump || reduceMotion.matches ? 'instant' : 'smooth' });
+}
+function openFromTray(v) {
+  const from = S.siblings.findIndex((x) => x.path === S.path);
+  const to = S.siblings.findIndex((x) => x.path === v.path);
+  showClip(v.path, from >= 0 && to < from ? -1 : 1);
+}
+$('#w-clips').addEventListener('click', () => setClipsOpen(!clipsOpen()));
+// A clicked card lets go of the focus, so Space and ← → go back to the player.
+clipsRow.addEventListener('click', (e) => e.detail && document.activeElement?.blur());
+$('#clips-close').addEventListener('click', () => setClipsOpen(false));
+// Scrolling up / down moves along the row; ← → move between clips.
+clipsRow.addEventListener('wheel', (e) => {
+  if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+  e.preventDefault();
+  clipsRow.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 40 : 1);
+}, { passive: false });
+clipsRow.addEventListener('keydown', (e) => {
+  const card = e.target.closest('.vcard');
+  if (!card || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  e.preventDefault();
+  e.stopPropagation();
+  (e.key === 'ArrowLeft' ? card.previousElementSibling : card.nextElementSibling)?.focus();
+});
 
 // ---------------------------------------------------------------------------
 // Quick trim: trim straight from the player, no editor
@@ -2628,6 +2874,7 @@ splitDlg.addEventListener('cancel', (e) => { if (S.busy === 'split') e.preventDe
 $('#split-x').addEventListener('click', (e) => { if (S.busy === 'split') e.preventDefault(); });
 
 function watchKey(e, k, handled) {
+  if (k === 'Escape' && clipsOpen()) { handled(); return setClipsOpen(false); }
   if (S.quick) {
     if (k === 'Enter') { handled(); return S.quick.saved ? endQuickTrim(true) : quickSave(); }
     if (k === 'Escape') { handled(); return S.quick.saved ? endQuickTrim(true) : endQuickTrim(false); }
@@ -2658,8 +2905,9 @@ function watchKey(e, k, handled) {
   else if (k === '0') resetMag();
   else if (k === 'Home') { handled(); seek(S.loop.a ?? 0); }
   else if (k === 'End') { handled(); seek(S.loop.b ?? duration()); }
-  else if (k === 'PageUp') { handled(); gotoSibling(-1); }
-  else if (k === 'PageDown') { handled(); gotoSibling(1); }
+  else if (k === 'PageUp') { handled(); if (!S.quick) stepClip(-1); }
+  else if (k === 'PageDown') { handled(); if (!S.quick) stepClip(1); }
+  else if (k === 'c' || k === 'C') setClipsOpen(!clipsOpen());
   else if (k === '?') $('#help').showModal();
 }
 
@@ -2865,11 +3113,14 @@ function thumbFor(v) {
   return thumbs.get(key);
 }
 
-function videoCard(v, { forget } = {}) {
+/** lazy: an IntersectionObserver that loads the thumbnail once the card is in view (calls el.loadThumb).
+ *  open: what picking the card does (default: open the video). */
+function videoCard(v, { forget, lazy, open = (x) => openVideo(x.path) } = {}) {
   const el = document.createElement('div');
   el.className = 'vcard';
   el.tabIndex = 0;
   el.title = v.path;
+  el.dataset.path = v.path;
   // Name, date · size and length sit on a dark strip along the bottom of the thumbnail.
   el.innerHTML = `<div class="vthumb">${icon('film')}<img alt="" draggable="false"><div class="vinfo"><div class="vtext"><div class="vname"></div><div class="vmeta"></div></div><span class="vdur"></span></div></div>`;
   el.querySelector('.vname').textContent = v.name;
@@ -2882,17 +3133,19 @@ function videoCard(v, { forget } = {}) {
     b.addEventListener('click', (e) => { e.stopPropagation(); forget(); });
     el.append(b);
   }
-  el.addEventListener('click', () => openVideo(v.path));
+  el.addEventListener('click', () => open(v));
   el.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openVideo(v.path); }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); open(v); }
   });
-  thumbFor(v).then((t) => {
+  el.loadThumb = () => thumbFor(v).then((t) => {
     if (!t) return;
     const img = el.querySelector('img');
     img.onload = () => img.classList.add('ready');
     img.src = t.url;
     if (t.len > 0) el.querySelector('.vdur').textContent = formatTime(t.len, false);
   });
+  if (lazy) lazy.observe(el);
+  else el.loadThumb();
   return el;
 }
 

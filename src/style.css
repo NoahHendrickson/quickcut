@@ -172,7 +172,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; box-sizing
 #stage { position: relative; min-height: 0; background: var(--canvas); }
 body.mode-watch:not(.empty) #stage { background: #141414; } /* watching: a darker surround */
 /* The frame is sized to the video so zooming can be clipped to it. */
-#vframe { position: absolute; overflow: hidden; background: #000; }
+#vframe { position: absolute; overflow: hidden; background: #000; touch-action: none; } /* a finger pans a zoomed-in picture or swipes to another clip */
 #video { width: 100%; height: 100%; object-fit: fill; display: block; transform-origin: 50% 50%; }
 #zoom-box {
   position: absolute;
@@ -740,7 +740,7 @@ body.knobtip #w-head { opacity: 0; transition: none; }
   .pb-time.frames { font-size: 14px; } /* frame numbers get long */
 }
 @media (max-width: 1050px) {
-  #btn-open { display: none; }
+  #btn-open, #w-clips { display: none; } /* Ctrl+O; C (or the arrows at the video's edges) */
   #w-trim { font-size: 0; gap: 0; }
   #w-speed-btn { display: none; } /* the value opens the same menu */
   #w-speed-val { border-radius: var(--radius); margin-left: 0; }
@@ -769,6 +769,67 @@ body.fullscreen.idle #watchbar {
   pointer-events: none;
   transition: opacity 0.18s ease-in, transform 0.18s ease-in; /* going away: quick, but not a jump cut */
 }
+/* ---------- Clips: previous / next arrows at the video's edges, and the tray of every clip in the folder ---------- */
+.clip-nav {
+  position: absolute;
+  top: 50%;
+  z-index: 6;
+  width: 44px;
+  height: 64px;
+  margin-top: -32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 10px;
+  background: rgba(18, 18, 18, 0.62);
+  box-shadow: var(--halo);
+  backdrop-filter: blur(10px);
+  color: #fff;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease-out, background-color 0.12s;
+}
+.clip-nav svg { width: 24px; height: 24px; stroke-width: 1.8; }
+.clip-nav:hover { background: rgba(48, 48, 48, 0.82); }
+.clip-nav:active { background: rgba(70, 70, 70, 0.86); }
+#clip-prev { left: 14px; }
+#clip-next { right: 14px; }
+body.mode-watch:not(.idle).near-left #clip-prev.can, body.mode-watch:not(.idle).near-right #clip-next.can, body.mode-watch .clip-nav.can:focus-visible { opacity: 1; pointer-events: auto; }
+
+#w-clips.on { background: rgba(255, 255, 255, 0.12); color: #fff; }
+#clips {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 8;
+  padding: 8px 12px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--float);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  transform: translateY(8px);
+  visibility: hidden;
+  transition: opacity 0.12s ease-in, transform 0.12s ease-in, visibility 0s 0.12s;
+}
+#clips.open { opacity: 1; transform: none; visibility: visible; transition: opacity 0.16s ease-out, transform 0.16s ease-out; }
+body.fullscreen #clips { bottom: 92px; } /* above the bar, which lies over the picture */
+body:not(.mode-watch) #clips { display: none; }
+.clips-head { display: flex; align-items: center; gap: 6px; height: 28px; margin-bottom: 8px; color: var(--text-2); font-weight: 500; }
+.clips-head > svg { width: 16px; height: 16px; flex-shrink: 0; }
+#clips-folder { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+#clips-count { flex-shrink: 0; margin-right: auto; color: var(--text-3); font-variant-numeric: tabular-nums; }
+#clips-count::before { content: "·"; margin: 0 6px 0 2px; }
+#clips-close { width: 28px; height: 28px; margin-right: -6px; }
+#clips-close svg { width: 16px; height: 16px; }
+#clips-row { position: relative; display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden; padding: 2px 2px 6px; overscroll-behavior: contain; }
+#clips-row .vcard { flex: 0 0 188px; }
+#clips-row .vcard.current .vthumb::after { box-shadow: inset 0 0 0 2px var(--accent); }
+#clips-row .vcard.current .vthumb::before { content: "Watching"; position: absolute; top: 6px; left: 6px; z-index: 1; padding: 1px 6px; border-radius: 4px; background: var(--accent); color: #fff; font: 500 11px/16px var(--sans); }
+
 /* Notifications sit above the bar while it's showing */
 body.fullscreen.mode-watch:not(.idle) #toast { bottom: 71px; }
 body.fullscreen.mode-watch.idle #stage { cursor: none; }
