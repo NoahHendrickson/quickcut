@@ -737,19 +737,20 @@ fn has_ext(p: &Path, exts: &[&str]) -> bool {
         .unwrap_or(false)
 }
 
-/// All videos in the same folder as `path`, sorted by name (for prev/next clip).
+/// All videos in the same folder as `path`, sorted by name: previous / next clip and the clips tray.
+/// Skips Clipster's own half-written temp files.
 #[tauri::command]
-fn sibling_videos(path: String) -> Vec<String> {
+fn sibling_videos(path: String) -> Vec<VideoFile> {
     let p = Path::new(&path);
     let Some(dir) = p.parent() else { return vec![] };
     let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
-    let mut v: Vec<String> = rd
+    let mut v: Vec<VideoFile> = rd
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.is_file() && has_ext(p, VIDEO_EXTS))
-        .map(|p| p.to_string_lossy().to_string())
+        .filter(|p| has_ext(p, VIDEO_EXTS) && !p.to_string_lossy().contains(".quickcut-tmp"))
+        .filter_map(|p| video_file(&p))
         .collect();
-    v.sort_by_key(|s| s.to_lowercase());
+    v.sort_by_key(|f| f.name.to_lowercase());
     v
 }
 

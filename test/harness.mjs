@@ -98,7 +98,16 @@ export async function startApp({ src = process.argv[2] || path.join(here, '../sr
     proxy_path: () => ['/tmp/qc-test/out/proxy-ui.mp4', false, '/tmp/qc-test/out/proxy-ui.part.mp4'],
     commit_proxy: ({ part, path: p }) => { fs.renameSync(part, p); return null; },
     remove_file: ({ path: p }) => { try { fs.unlinkSync(p); } catch {} return null; },
-    sibling_videos: ({ path: p }) => fs.readdirSync(path.dirname(p)).filter((f) => /\.(mp4|mkv|mov)$/i.test(f)).sort().map((f) => path.join(path.dirname(p), f)),
+    // As sibling_videos in main.rs: the videos next to `p`, by name, without half-written exports.
+    sibling_videos: ({ path: p }) => fs.readdirSync(path.dirname(p)).filter((f) => /\.(mp4|mkv|mov)$/i.test(f) && !f.includes('.quickcut-tmp'))
+      .sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1))
+      .map((f) => { const full = path.join(path.dirname(p), f); const st = fs.statSync(full); return { path: full, name: f, size: st.size, modified: st.mtimeMs }; }),
+    thumbnail: ({ path: p, height }) => {
+      const out = `/tmp/qc-test/out/thumb-${path.basename(p)}.jpg`;
+      const len = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', p]).toString());
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(Math.min(len * 0.1, 10)), '-i', p, '-an', '-vf', `scale=-2:${height}`, '-frames:v', '1', '-update', '1', out]);
+      return [out, len];
+    },
     output_path: ({ src, ext, name, dir }) => {
       const d = dir || path.dirname(src);
       let c = path.join(d, `${name}.${ext}`);
