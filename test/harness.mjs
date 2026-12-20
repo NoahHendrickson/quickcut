@@ -1,6 +1,6 @@
 // Shared by the test/ui-*.mjs scripts: runs the real Clipster frontend in Chrome with a mock
 // Tauri bridge that executes the same commands the Rust backend does (real ffprobe/ffmpeg).
-// Needs the media from test/make-media.sh in /tmp/qc-test (npm run test:ui makes it).
+// Needs the media from test/make-media.sh in /tmp/clipster-test (npm run test:ui makes it).
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,8 +38,8 @@ export function check(name, cond, extra = '') {
  */
 export async function startApp({ src = process.argv[2] || path.join(here, '../src'), edit = false, dpr = 2, motion = false } = {}) {
   const SRC = src;
-  const SHOTS = '/tmp/qc-demo/shots';
-  for (const d of [SHOTS, '/tmp/qc-shots', '/tmp/qc-test/out']) fs.mkdirSync(d, { recursive: true });
+  const SHOTS = '/tmp/clipster-demo/shots';
+  for (const d of [SHOTS, '/tmp/clipster-shots', '/tmp/clipster-test/out']) fs.mkdirSync(d, { recursive: true });
   const files = new Map();
   let nextId = 1;
   const sse = new Set();
@@ -57,27 +57,27 @@ export async function startApp({ src = process.argv[2] || path.join(here, '../sr
     },
     waveform: ({ path: p, tracks, width, height }) => {
       if (!tracks.length) return null;
-      const out = `/tmp/qc-demo/wave-${path.basename(p)}-${tracks.join('_')}.png`;
+      const out = `/tmp/clipster-demo/wave-${path.basename(p)}-${tracks.join('_')}.png`;
       if (fs.existsSync(out)) return out;
       execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', p, '-vn', '-filter_complex', `${mixGraph(tracks)}aformat=channel_layouts=mono,showwavespic=s=${width}x${height}:colors=white:scale=sqrt:draw=full:filter=peak`, '-frames:v', '1', '-update', '1', out]);
       return out;
     },
     // The preview sound of a video with several audio tracks (mixed_audio in main.rs).
     mixed_audio: ({ path: p, tracks, volumes }) => {
-      const out = `/tmp/qc-demo/mix-${path.basename(p)}-${fs.statSync(p).mtimeMs}-${tracks.join('_')}${volumes ? `-v${volumes.join('_')}` : ''}.m4a`;
+      const out = `/tmp/clipster-demo/mix-${path.basename(p)}-${fs.statSync(p).mtimeMs}-${tracks.join('_')}${volumes ? `-v${volumes.join('_')}` : ''}.m4a`;
       if (fs.existsSync(out)) return out;
       execFileSync('ffmpeg', ['-v', 'error', '-y', '-nostdin', '-i', p, '-vn', '-sn', '-dn', '-filter_complex', `${mixGraph(tracks, volumes)}aresample=async=1:first_pts=0[a]`,
         '-map', '[a]', '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-movflags', '+faststart', out]);
       return out;
     },
-    engine_ready: () => (globalThis.__engineCalls = (globalThis.__engineCalls || 0) + 1) > (process.env.QC_SETUP ? 1 : 0),
+    engine_ready: () => (globalThis.__engineCalls = (globalThis.__engineCalls || 0) + 1) > (process.env.CLIPSTER_SETUP ? 1 : 0),
     install_engine: async () => { for (const r of [0.2, 0.5, 0.8]) { emit('engine-progress', { ratio: r, stage: 'download' }); await new Promise((res) => setTimeout(res, 150)); } return null; },
     app_version: () => '1.0.0',
-    check_update: () => (process.env.QC_UPDATE ? { version: '1.1.0', notes: 'Faster exports' } : null),
+    check_update: () => (process.env.CLIPSTER_UPDATE ? { version: '1.1.0', notes: 'Faster exports' } : null),
     install_update: () => null,
     detect_encoders: () => ['libx264', 'libx265'],
     filmstrip: ({ path: p, start = 0, duration, count, height }) => {
-      const out = `/tmp/qc-demo/strip-${path.basename(p)}-${start.toFixed(3)}-${duration.toFixed(3)}-${count}.jpg`;
+      const out = `/tmp/clipster-demo/strip-${path.basename(p)}-${start.toFixed(3)}-${duration.toFixed(3)}-${count}.jpg`;
       if (fs.existsSync(out)) return out;
       const args = ['-v', 'error', '-y'];
       if (duration <= 30) {
@@ -95,15 +95,15 @@ export async function startApp({ src = process.argv[2] || path.join(here, '../sr
       return out;
     },
     media_url: ({ path: p }) => { const id = nextId++; files.set(String(id), p); return `/media/${id}`; },
-    proxy_path: () => ['/tmp/qc-test/out/proxy-ui.mp4', false, '/tmp/qc-test/out/proxy-ui.part.mp4'],
+    proxy_path: () => ['/tmp/clipster-test/out/proxy-ui.mp4', false, '/tmp/clipster-test/out/proxy-ui.part.mp4'],
     commit_proxy: ({ part, path: p }) => { fs.renameSync(part, p); return null; },
     remove_file: ({ path: p }) => { try { fs.unlinkSync(p); } catch {} return null; },
     // As sibling_videos in main.rs: the videos next to `p`, by name, without half-written exports.
-    sibling_videos: ({ path: p }) => fs.readdirSync(path.dirname(p)).filter((f) => /\.(mp4|mkv|mov)$/i.test(f) && !f.includes('.quickcut-tmp'))
+    sibling_videos: ({ path: p }) => fs.readdirSync(path.dirname(p)).filter((f) => /\.(mp4|mkv|mov)$/i.test(f) && !f.includes('.clipster-tmp'))
       .sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1))
       .map((f) => { const full = path.join(path.dirname(p), f); const st = fs.statSync(full); return { path: full, name: f, size: st.size, modified: st.mtimeMs }; }),
     thumbnail: ({ path: p, height }) => {
-      const out = `/tmp/qc-test/out/thumb-${path.basename(p)}.jpg`;
+      const out = `/tmp/clipster-test/out/thumb-${path.basename(p)}.jpg`;
       const len = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', p]).toString());
       execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(Math.min(len * 0.1, 10)), '-i', p, '-an', '-vf', `scale=-2:${height}`, '-frames:v', '1', '-update', '1', out]);
       return [out, len];
@@ -114,20 +114,20 @@ export async function startApp({ src = process.argv[2] || path.join(here, '../sr
       for (let n = 2; fs.existsSync(c); n++) c = path.join(d, `${name} (${n}).${ext}`);
       return c;
     },
-    temp_output_path: ({ src, ext }) => path.join(path.dirname(src), path.basename(src).replace(/\.[^.]+$/, '') + `.quickcut-tmp.${ext}`),
+    temp_output_path: ({ src, ext }) => path.join(path.dirname(src), path.basename(src).replace(/\.[^.]+$/, '') + `.clipster-tmp.${ext}`),
     replace_original: ({ original, temp }) => {
-      fs.mkdirSync('/tmp/qc-test/trash', { recursive: true });
-      fs.renameSync(original, path.join('/tmp/qc-test/trash', path.basename(original)));
+      fs.mkdirSync('/tmp/clipster-test/trash', { recursive: true });
+      fs.renameSync(original, path.join('/tmp/clipster-test/trash', path.basename(original)));
       const target = original.replace(/\.[^.]+$/, path.extname(temp));
       fs.renameSync(temp, target);
       return target;
     },
     stat_videos: ({ paths }) => paths.filter((p) => fs.existsSync(p)).map((p) => { const m = fs.statSync(p); return { path: p, name: path.basename(p), size: m.size, modified: m.mtimeMs }; }),
     classify: ({ paths }) => [paths.filter((p) => /\.(mp4|mkv|mov)$/i.test(p)), paths.filter((p) => /\.(mp3|wav)$/i.test(p))],
-    pick_sounds: () => ['/tmp/qc-test/boom.wav', '/tmp/qc-test/whoosh.mp3'],
+    pick_sounds: () => ['/tmp/clipster-test/boom.wav', '/tmp/clipster-test/whoosh.mp3'],
     cancel_ffmpeg: () => { if (job) { job.cancelled = true; job.proc.kill(); } return null; },
     run_ffmpeg: ({ args, duration }) => new Promise((resolve, reject) => {
-      fs.writeFileSync('/tmp/qc-shots/last-args.txt', args.join('\n'));
+      fs.writeFileSync('/tmp/clipster-shots/last-args.txt', args.join('\n'));
       const proc = spawn('ffmpeg', args);
       job = { proc, cancelled: false };
       let err = '';
@@ -194,7 +194,7 @@ export async function startApp({ src = process.argv[2] || path.join(here, '../sr
   const base = `http://127.0.0.1:${server.address().port}`;
 
   const mock = ({ edit }) => {
-    if (edit && !localStorage.getItem('qc.settings')) localStorage.setItem('qc.settings', JSON.stringify({ mode: 'edit' }));
+    if (edit && !localStorage.getItem('clipster.settings')) localStorage.setItem('clipster.settings', JSON.stringify({ mode: 'edit' }));
     const listeners = {};
     const es = new EventSource('/__events');
     es.onmessage = (m) => { const { event, payload } = JSON.parse(m.data); (listeners[event] || []).forEach((cb) => cb({ payload })); };

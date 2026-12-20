@@ -14,7 +14,7 @@ const info = () => page.evaluate(() => ({
   origin: document.querySelector('#video').style.transformOrigin,
   mode: document.querySelector('#export-mode').textContent,
 }));
-await drop('/tmp/qc-test/src.mp4');
+await drop('/tmp/clipster-test/src.mp4');
 await page.waitForFunction(() => document.querySelectorAll('#tl-thumbs > div').length > 0, null, { timeout: 30000 });
 await seekTo(5);
 await page.click('.tl-row[data-row="zoom"] .tl-label');
@@ -56,7 +56,7 @@ await page.click('#btn-export');
 await page.click('#btn-export');
 await page.waitForFunction(() => !document.querySelector('#export-result').hidden, null, { timeout: 120000 });
 console.log('export:', (await page.textContent('#export-result')).replace(/\s+/g, ' '), '|', (await info()).mode);
-console.log('args:', fs.readFileSync('/tmp/qc-shots/last-args.txt', 'utf8').includes('overlay=') ? 'zoom graph present' : 'NO ZOOM GRAPH');
+console.log('args:', fs.readFileSync('/tmp/clipster-shots/last-args.txt', 'utf8').includes('overlay=') ? 'zoom graph present' : 'NO ZOOM GRAPH');
 console.log('errors:', JSON.stringify(errors));
 await browser.close();
 server.close();

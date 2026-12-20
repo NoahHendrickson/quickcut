@@ -55,7 +55,7 @@ npm run test:ui               # every UI flow in headless Chrome (needs Google C
 node test/run-ui.mjs flow     # just one of them: test/ui-flow.mjs
 ```
 
-The UI scripts (`test/ui-*.mjs`) share `test/harness.mjs`: the real frontend with a mock Tauri bridge that runs real ffmpeg, served under the app's Content-Security-Policy (from `tauri.conf.json`). A script fails if a step times out, a `check` fails, or the page logs an error, which includes anything the policy blocks. They write their screenshots to `/tmp/qc-demo/shots`.
+The UI scripts (`test/ui-*.mjs`) share `test/harness.mjs`: the real frontend with a mock Tauri bridge that runs real ffmpeg, served under the app's Content-Security-Policy (from `tauri.conf.json`). A script fails if a step times out, a `check` fails, or the page logs an error, which includes anything the policy blocks. They write their screenshots to `/tmp/clipster-demo/shots`.
 
 ### Building on macOS for Windows
 
@@ -71,7 +71,13 @@ rustup target add x86_64-pc-windows-msvc
 
 ### The old name
 
-Clipster was called QuickCut up to 1.5.3. These keep the old name on purpose, so installed copies keep their settings and keep updating: the app's identifier (`com.quickcut.app`), `quickcut.exe`, the preview cache folder, the `.quickcut-tmp` marker on unfinished exports, the signing key and this repo. `src-tauri/windows/hooks.nsh` turns an installed QuickCut into Clipster when it updates; `.github/workflows/installer-upgrade.yml` tests that on Windows.
+Clipster now uses `clipster.exe`, `com.clipster.app`, `Clipster-previews` and `.clipster-tmp`. The remaining references support earlier installations and downloads.
+
+- Windows upgrades keep the existing install directory, which can still be named `QuickCut`. The installer recognizes the old registry entries and shortcuts from QuickCut 1.5.3 and the `quickcut.exe` used through Clipster 1.10.0. It updates links, pins and file associations and removes the old executable.
+- Before the first WebView opens, Clipster copies the profile and FFmpeg from `%LOCALAPPDATA%\com.quickcut.app` to `%LOCALAPPDATA%\com.clipster.app`. It leaves the source intact. The frontend imports `qc.settings`, `qc.library` and `qc.recent` only when the corresponding Clipster keys are missing.
+- Video lists ignore unfinished `.quickcut-tmp` exports. Previews regenerate in the new cache.
+- The Windows workflow downloads the original installers to test these migrations. The Rust and UI tests also use legacy filenames, storage keys and a release URL.
+- Releases still include `QuickCut-Setup.exe` for old download links. The repository is still `NoahHendrickson/quickcut`, so the download, update, FFmpeg and publishing URLs use that path. Releases use the existing signing key at `~/.tauri/quickcut.key` so installed apps can verify updates.
 
 ### Releasing an update
 

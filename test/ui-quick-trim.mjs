@@ -34,7 +34,7 @@ const dragTo = async (sel, frac, shot) => {
   await page.mouse.up();
   await page.waitForTimeout(250);
 };
-await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/qc-test/src.mp4');
+await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/clipster-test/src.mp4');
 await page.waitForFunction(() => document.querySelector('#video').readyState >= 2, null, { timeout: 30000 });
 await page.waitForTimeout(300);
 await log('watch');
@@ -78,14 +78,14 @@ await page.keyboard.press('Enter');
 await page.waitForFunction(() => !document.querySelector('#w-quick-done').hidden, null, { timeout: 30000 });
 await log('saved');
 await page.screenshot({ path: `${SHOTS}/65-quick-trim-saved.png` });
-const out = '/tmp/qc-test/' + (await page.textContent('#w-saved-name')).replace(/^Saved /, '');
+const out = '/tmp/clipster-test/' + (await page.textContent('#w-saved-name')).replace(/^Saved /, '');
 const dur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', out]).toString());
 const codec = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', out]).toString().trim();
-const copied = fs.readFileSync('/tmp/qc-shots/last-args.txt', 'utf8').includes('-c:v\ncopy');
+const copied = fs.readFileSync('/tmp/clipster-shots/last-args.txt', 'utf8').includes('-c:v\ncopy');
 const grab = (f, at, p) => { execFileSync('ffmpeg', ['-v', 'error', '-y', ...(at == null ? [] : ['-ss', String(at)]), '-i', f, '-frames:v', '1', p]); return p; };
 const psnr = (a, b) => { const m = /average:([\d.inf]+)/.exec(spawnSync('ffmpeg', ['-hide_banner', '-i', a, '-i', b, '-lavfi', 'psnr', '-f', 'null', '-'], { encoding: 'utf8' }).stderr || ''); return m ? (m[1] === 'inf' ? 99 : Number(m[1])) : 0; };
-const first = grab(out, null, '/tmp/qc-test/out/qt-first.png');
-const want = grab('/tmp/qc-test/src.mp4', startT - 0.0005, '/tmp/qc-test/out/qt-want.png'); // first frame at/after the start
+const first = grab(out, null, '/tmp/clipster-test/out/qt-first.png');
+const want = grab('/tmp/clipster-test/src.mp4', startT - 0.0005, '/tmp/clipster-test/out/qt-want.png'); // first frame at/after the start
 console.log('  file:', out.split('/').pop(), 'duration', dur.toFixed(3), codec, '| lossless copy:', copied, '| first frame = the', startT.toFixed(5) + 's frame:', psnr(first, want) > 40, `(${psnr(first, want).toFixed(1)} dB)`);
 await page.click('#w-trim-done');
 await page.waitForTimeout(200);
@@ -111,8 +111,8 @@ await page.keyboard.press('Escape');
 const saveMenu = async () => { await page.click('#w-save-opts'); return page.evaluate(() => [...document.querySelectorAll('.menu.pop button')].map((b) => b.textContent)); };
 const pick = (label) => page.locator('.menu.pop button', { hasText: label }).click();
 const saveLabel = () => page.locator('#w-trim-save').innerText();
-for (const f of fs.readdirSync('/tmp/qc-test')) if (f.startsWith('av1_discord')) fs.rmSync(`/tmp/qc-test/${f}`);
-await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/qc-test/av1.mp4');
+for (const f of fs.readdirSync('/tmp/clipster-test')) if (f.startsWith('av1_discord')) fs.rmSync(`/tmp/clipster-test/${f}`);
+await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/clipster-test/av1.mp4');
 await page.waitForFunction(() => document.querySelector('#w-total').textContent === '0:06' && document.querySelector('#video').readyState >= 2, null, { timeout: 30000 });
 await page.evaluate(() => { document.querySelector('#video').currentTime = 3; }); await page.waitForTimeout(250);
 await page.keyboard.press('t'); await page.waitForTimeout(200);
@@ -125,11 +125,11 @@ check('for Discord: the button says so', (await saveLabel()) === 'Save for Disco
 await page.screenshot({ path: `${SHOTS}/77-save-for-discord.png` });
 await page.keyboard.press('Enter');
 await page.waitForFunction(() => !document.querySelector('#w-quick-done').hidden, null, { timeout: 60000 });
-const streams = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name,pix_fmt', '-of', 'csv=p=0', '/tmp/qc-test/av1_discord.mp4']).toString().trim().split('\n');
+const streams = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name,pix_fmt', '-of', 'csv=p=0', '/tmp/clipster-test/av1_discord.mp4']).toString().trim().split('\n');
 check('for Discord: AV1 saved as H.264 + AAC, in its own file', streams.join(' ') === 'h264,yuv420p aac', streams.join(' '));
 await page.click('#w-trim-done');
 await page.keyboard.press('t'); await page.waitForTimeout(150);
-check('for Discord: remembered for the next trim', (await saveLabel()) === 'Save for Discord' && await page.evaluate(() => JSON.parse(localStorage.getItem('qc.settings')).discord === 'nitro'));
+check('for Discord: remembered for the next trim', (await saveLabel()) === 'Save for Discord' && await page.evaluate(() => JSON.parse(localStorage.getItem('clipster.settings')).discord === 'nitro'));
 check('Save ▾: the chosen plan shows what it gets too', (await saveMenu())[3] === 'Nitro (1 GB) · 720p, 60 fps');
 await pick('Original quality'); await page.waitForTimeout(150);
 // An encoder that overshoots: the file is made again until it's under the plan's limit

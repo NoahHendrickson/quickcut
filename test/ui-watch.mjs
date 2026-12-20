@@ -22,7 +22,7 @@ const st = () => page.evaluate(() => {
   };
 });
 const log = async (l) => console.log(l.padEnd(18), JSON.stringify(await st()));
-await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/qc-test/src.mp4');
+await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/clipster-test/src.mp4');
 await page.waitForFunction(() => document.querySelector('#video').readyState >= 2, null, { timeout: 30000 });
 await page.waitForTimeout(400);
 await log('opened (default)');

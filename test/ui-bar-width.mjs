@@ -5,7 +5,7 @@ import { startApp, check } from './harness.mjs';
 const { page, browser, server, SHOTS } = await startApp();
 const seekWidth = () => page.evaluate(() => document.querySelector('#w-scrub').getBoundingClientRect().width);
 await page.waitForFunction(() => typeof window.__dropHandler === 'function', null, { timeout: 20000 });
-await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/qc-test/src.mp4');
+await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/clipster-test/src.mp4');
 await page.waitForFunction(() => document.querySelector('#video').readyState >= 2, null, { timeout: 30000 });
 const rows = [];
 for (const w of [960, 1100, 1200, 1320, 1440, 1600, 1920]) {

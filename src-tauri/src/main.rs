@@ -3,6 +3,8 @@
 
 #[cfg(windows)]
 mod icons;
+#[cfg(any(windows, test))]
+mod profile;
 mod server;
 
 use serde::Serialize;
@@ -92,7 +94,7 @@ const CACHE_MAX_AGE: Duration = Duration::from_secs(30 * 24 * 3600);
 const CACHE_MAX_BYTES: u64 = 10 << 30;
 
 fn cache_dir() -> CmdResult<PathBuf> {
-    let dir = std::env::temp_dir().join("QuickCut-previews");
+    let dir = std::env::temp_dir().join("Clipster-previews");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)
 }
@@ -747,7 +749,7 @@ fn sibling_videos(path: String) -> Vec<VideoFile> {
     let mut v: Vec<VideoFile> = rd
         .flatten()
         .map(|e| e.path())
-        .filter(|p| has_ext(p, VIDEO_EXTS) && !p.to_string_lossy().contains(".quickcut-tmp"))
+        .filter(|p| has_ext(p, VIDEO_EXTS))
         .filter_map(|p| video_file(&p))
         .collect();
     v.sort_by_key(|f| f.name.to_lowercase());
@@ -768,6 +770,10 @@ struct VideoFile {
 }
 
 fn video_file(p: &Path) -> Option<VideoFile> {
+    let name = p.file_name()?.to_string_lossy();
+    if name.contains(".clipster-tmp") || name.contains(".quickcut-tmp") {
+        return None;
+    }
     let m = std::fs::metadata(p).ok()?;
     if !m.is_file() {
         return None;
@@ -780,7 +786,7 @@ fn video_file(p: &Path) -> Option<VideoFile> {
         .unwrap_or(0.0);
     Some(VideoFile {
         path: p.to_string_lossy().to_string(),
-        name: p.file_name()?.to_string_lossy().to_string(),
+        name: name.into_owned(),
         size: m.len(),
         modified,
     })
@@ -794,7 +800,7 @@ fn folder_videos(dir: String, limit: usize) -> Vec<VideoFile> {
     let mut v: Vec<VideoFile> = rd
         .flatten()
         .map(|e| e.path())
-        .filter(|p| has_ext(p, VIDEO_EXTS) && !p.to_string_lossy().contains(".quickcut-tmp"))
+        .filter(|p| has_ext(p, VIDEO_EXTS))
         .filter_map(|p| video_file(&p))
         .collect();
     v.sort_by(|a, b| b.modified.total_cmp(&a.modified));
@@ -904,7 +910,7 @@ fn temp_output_path(src: String, ext: String) -> CmdResult<String> {
     let src = Path::new(&src);
     let dir = src.parent().ok_or("bad path")?;
     let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("clip");
-    Ok(will_write(unique(dir, &format!("{stem}.quickcut-tmp"), &ext)))
+    Ok(will_write(unique(dir, &format!("{stem}.clipster-tmp"), &ext)))
 }
 
 /// Swap a finished export in for the original: the original goes to the Recycle
@@ -1199,6 +1205,17 @@ fn main() {
         icons::refresh();
         return;
     }
+    // Tauri opens configured windows before the app's setup callback runs.
+    let context = tauri::generate_context!();
+    #[cfg(windows)]
+    if let Err(error) = profile::prepare(&context.config().identifier) {
+        rfd::MessageDialog::new()
+            .set_title("Clipster")
+            .set_level(rfd::MessageLevel::Error)
+            .set_description(format!("Couldn't copy your previous settings. Your original data is safe. Close any running copies and try again.\n\n{error}"))
+            .show();
+        return;
+    }
     let server = server::MediaServer::start().expect("failed to start local media server");
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -1251,7 +1268,7 @@ fn main() {
             check_update,
             install_update,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while running Clipster")
         .run(|app, event| {
             // Quitting mid-export: stop ffmpeg (on Windows it would carry on in the
@@ -1271,8 +1288,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn video_lists_ignore_unfinished_exports_from_both_names() {
+        let dir = fresh_dir("clipster-video-list-test");
+        for name in ["clip.mp4", "clip.quickcut-tmp.mp4", "clip.clipster-tmp (2).mp4"] {
+            std::fs::write(dir.join(name), b"video").unwrap();
+        }
+        let path = dir.join("clip.mp4").to_string_lossy().into_owned();
+        for videos in [sibling_videos(path), folder_videos(dir.to_string_lossy().into_owned(), 10)] {
+            assert_eq!(videos.len(), 1);
+            assert_eq!(videos[0].name, "clip.mp4");
+        }
+    }
+
+    #[test]
     fn new_video_paths_never_overwrite() {
-        let dir = std::env::temp_dir().join("qc-naming-test");
+        let dir = std::env::temp_dir().join("clipster-naming-test");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let src = dir.join("clip.mp4");
@@ -1296,13 +1326,13 @@ mod tests {
         assert_eq!(Path::new(&empty).file_name().unwrap(), "clip_edit (2).mp4");
 
         let tmp = temp_output_path(src_s, "mp4".into()).unwrap();
-        assert_eq!(Path::new(&tmp), dir.join("clip.quickcut-tmp.mp4"));
+        assert_eq!(Path::new(&tmp), dir.join("clip.clipster-tmp.mp4"));
         assert_eq!(std::fs::read(&src).unwrap(), b"original");
     }
 
     #[test]
     fn remove_file_only_takes_what_the_app_writes() {
-        let dir = fresh_dir("qc-remove-test");
+        let dir = fresh_dir("clipster-remove-test");
         let src = dir.join("clip.mp4");
         std::fs::write(&src, b"original").unwrap();
         let src_s = src.to_string_lossy().to_string();
@@ -1325,7 +1355,7 @@ mod tests {
         remove_file(tmp.clone());
         assert!(!Path::new(&tmp).exists());
 
-        let preview = cache_dir().unwrap().join("qc-remove-test.part.mp4");
+        let preview = cache_dir().unwrap().join("clipster-remove-test.part.mp4");
         std::fs::write(&preview, b"x").unwrap();
         remove_file(preview.to_string_lossy().to_string());
         assert!(!preview.exists());
@@ -1349,7 +1379,7 @@ mod tests {
 
     #[test]
     fn cache_prunes_old_then_least_recently_used() {
-        let dir = fresh_dir("qc-prune-test");
+        let dir = fresh_dir("clipster-prune-test");
         let day = 24 * 3600;
         let ancient = file_aged(&dir, "ancient.jpg", 10, 40 * day);
         let stale_part = file_aged(&dir, "x.1-0.part.mp4", 10, 2 * day);
@@ -1373,7 +1403,7 @@ mod tests {
 
     #[test]
     fn cache_files_only_appear_when_complete() {
-        let dir = fresh_dir("qc-cache-write-test");
+        let dir = fresh_dir("clipster-cache-write-test");
         let out = dir.join("strip-1.jpg");
 
         let failed = write_cached(&out, |part| {
@@ -1398,7 +1428,7 @@ mod tests {
     /// same as taking every thumbnail in one ffmpeg run, as it was done before.
     #[test]
     fn filmstrip_in_pieces_matches_one_run() {
-        let dir = fresh_dir("qc-strip-test");
+        let dir = fresh_dir("clipster-strip-test");
         let src = dir.join("long.mp4");
         let mut c = tool("ffmpeg");
         c.args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=45"])
@@ -1463,7 +1493,7 @@ mod tests {
     /// it (a mono one too), lined up with the video even when the sound starts after the picture.
     #[test]
     fn mixed_audio_mixes_the_tracks_on_the_video_clock() {
-        let dir = fresh_dir("qc-mix-test");
+        let dir = fresh_dir("clipster-mix-test");
         let src = dir.join("tracks.mp4");
         // Track 1: quiet 300 Hz all along. Track 2 (mono): a 1 kHz beep 1.0 s into the track,
         // which itself starts 0.5 s after the video: so 1.5 s on the video's clock.

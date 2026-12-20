@@ -8,7 +8,7 @@ import { startApp, check } from './harness.mjs';
 const { page, browser, server, errors, commands, emit, SHOTS } = await startApp();
 const V = '1.6.0';
 const NOTES = 'Faster exports\nOther fixes';
-const CLIPS = ['src.mp4', 'noaudio.mkv', 'multi.mp4'].map((f) => `/tmp/qc-test/${f}`);
+const CLIPS = ['src.mp4', 'noaudio.mkv', 'multi.mp4'].map((f) => `/tmp/clipster-test/${f}`);
 const stat = (p) => ({ path: p, name: path.basename(p), size: fs.statSync(p).size, modified: fs.statSync(p).mtimeMs });
 let found = { version: V, notes: NOTES };
 let installs = 0;
@@ -19,16 +19,16 @@ commands.videos_dir = () => null;
 commands.folder_videos = () => [...CLIPS, ...CLIPS, ...CLIPS, ...CLIPS].map(stat);
 commands.stat_videos = ({ paths }) => paths.map(stat);
 commands.thumbnail = ({ path: p, height }) => {
-  const out = `/tmp/qc-demo/thumb-update-${path.basename(p)}.jpg`;
+  const out = `/tmp/clipster-demo/thumb-update-${path.basename(p)}.jpg`;
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', '1', '-i', p, '-an', '-vf', `scale=-2:${height}`, '-frames:v', '1', '-update', '1', out]);
   return [out, 20];
 };
 
 const home = async (withVideos) => {
   await page.evaluate(([clips, dir]) => {
-    localStorage.setItem('qc.recent', JSON.stringify(clips));
-    localStorage.setItem('qc.settings', JSON.stringify(dir ? { homeDir: dir } : {}));
-  }, withVideos ? [CLIPS, '/tmp/qc-test'] : [[], null]);
+    localStorage.setItem('clipster.recent', JSON.stringify(clips));
+    localStorage.setItem('clipster.settings', JSON.stringify(dir ? { homeDir: dir } : {}));
+  }, withVideos ? [CLIPS, '/tmp/clipster-test'] : [[], null]);
   await page.reload();
   await page.waitForFunction(() => typeof window.__dropHandler === 'function');
   if (withVideos) await page.waitForFunction(() => document.querySelectorAll('#folder-grid img.ready').length === 12);

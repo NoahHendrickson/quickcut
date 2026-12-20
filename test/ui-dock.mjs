@@ -4,7 +4,7 @@ import { startApp, check } from './harness.mjs';
 
 const { page, browser, server, errors, SHOTS } = await startApp();
 await page.waitForFunction(() => typeof window.__dropHandler === 'function', null, { timeout: 20000 });
-await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/qc-test/src.mp4');
+await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/clipster-test/src.mp4');
 await page.waitForFunction(() => document.querySelector('#video').readyState >= 2, null, { timeout: 30000 });
 const idle = () => page.evaluate(() => document.body.classList.contains('idle'));
 const hiddenAfter = async () => { const t0 = Date.now(); await page.waitForFunction(() => document.body.classList.contains('idle'), null, { timeout: 5000 }); return Date.now() - t0; };

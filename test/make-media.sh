@@ -1,7 +1,7 @@
 #!/bin/sh
-# Generates the synthetic clips used by test/ffargs.test.js (default dir /tmp/qc-test).
+# Generates the synthetic clips used by test/ffargs.test.js (default dir /tmp/clipster-test).
 set -e
-D=${1:-/tmp/qc-test}; mkdir -p "$D"; cd "$D"
+D=${1:-/tmp/clipster-test}; mkdir -p "$D"; cd "$D"
 ffmpeg -v error -y -f lavfi -i testsrc2=s=1920x1080:r=60 -f lavfi -i "sine=f=440:r=48000" -t 20 -c:v libx264 -g 120 -keyint_min 120 -sc_threshold 0 -pix_fmt yuv420p -c:a aac -b:a 192k src.mp4
 ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=120 -f lavfi -i "sine=f=300:r=48000" -f lavfi -i "sine=f=600:r=44100" -t 15 -map 0 -map 1 -map 2 -c:v libx265 -x265-params log-level=error:keyint=240 -pix_fmt yuv420p10le -tag:v hvc1 -c:a aac multi.mp4
 ffmpeg -v error -y -f lavfi -i testsrc2=s=640x360:r=30 -t 10 -c:v libx264 -g 30 noaudio.mkv

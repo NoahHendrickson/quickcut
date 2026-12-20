@@ -3,13 +3,13 @@
 import fs from 'node:fs';
 import { startApp, check } from './harness.mjs';
 
-const DIR = '/tmp/qc-clips';
+const DIR = '/tmp/clipster-clips';
 fs.rmSync(DIR, { recursive: true, force: true });
 fs.mkdirSync(DIR, { recursive: true });
-fs.copyFileSync('/tmp/qc-test/src.mp4', `${DIR}/A clip.mp4`);
-fs.copyFileSync('/tmp/qc-test/noaudio.mkv', `${DIR}/b clip.mkv`);
-fs.copyFileSync('/tmp/qc-test/sync.mp4', `${DIR}/C clip.mp4`);
-fs.writeFileSync(`${DIR}/C clip_edit.quickcut-tmp.mp4`, 'half-written export');
+fs.copyFileSync('/tmp/clipster-test/src.mp4', `${DIR}/A clip.mp4`);
+fs.copyFileSync('/tmp/clipster-test/noaudio.mkv', `${DIR}/b clip.mkv`);
+fs.copyFileSync('/tmp/clipster-test/sync.mp4', `${DIR}/C clip.mp4`);
+fs.writeFileSync(`${DIR}/C clip_edit.clipster-tmp.mp4`, 'half-written export');
 fs.writeFileSync(`${DIR}/notes.txt`, 'not a video');
 
 const { page, browser, server, SHOTS } = await startApp();
@@ -100,7 +100,7 @@ const tray = await page.evaluate(() => ({
 }));
 check('C opens the tray', tray.open && tray.pressed === 'true', JSON.stringify(tray));
 check('it lists the folder\'s videos by name, without half-written exports', JSON.stringify(tray.names) === JSON.stringify(['A clip.mp4', 'b clip.mkv', 'C clip.mp4']), JSON.stringify(tray.names));
-check('the open clip is marked', tray.current === 'C clip.mp4' && tray.count === '3 of 3' && tray.folder === 'qc-clips', JSON.stringify(tray));
+check('the open clip is marked', tray.current === 'C clip.mp4' && tray.count === '3 of 3' && tray.folder === 'clipster-clips', JSON.stringify(tray));
 await page.screenshot({ path: `${SHOTS}/81-clips-tray.png` });
 await page.click('#clips-row .vcard:first-child');
 await waitFor('A clip.mp4'); await settle();

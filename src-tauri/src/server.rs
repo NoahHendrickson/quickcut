@@ -265,7 +265,7 @@ mod tests {
 
     #[test]
     fn serves_ranges_with_keepalive() {
-        let dir = std::env::temp_dir().join("qc-server-test");
+        let dir = std::env::temp_dir().join("clipster-server-test");
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("clip.mp4");
         let data: Vec<u8> = (0..3_000_000u32).map(|i| (i % 251) as u8).collect();

@@ -28,15 +28,22 @@ const describeSpeed = (v) =>
 // ---------------------------------------------------------------------------
 // State
 // ---------------------------------------------------------------------------
+// The copied WebView profile may still use the original storage keys.
+for (const key of ['settings', 'library', 'recent']) {
+  const old = localStorage.getItem(`qc.${key}`);
+  if (old !== null && localStorage.getItem(`clipster.${key}`) === null) {
+    localStorage.setItem(`clipster.${key}`, old);
+  }
+}
 const settings = Object.assign(
   // keepTracks: exports keep a video's audio tracks as they are, instead of mixing them into one.
   // discord: quick trims are saved to play in a Discord chat, for this plan (a key of DISCORD_PLANS; '' = not).
   { quality: 'high', encoder: 'auto', outDir: '', suffix: '_edit', previewVolume: 1, lastDir: '', keepTracks: false, discord: '' },
-  JSON.parse(localStorage.getItem('qc.settings') || '{}'),
+  JSON.parse(localStorage.getItem('clipster.settings') || '{}'),
 );
-const saveSettings = () => localStorage.setItem('qc.settings', JSON.stringify(settings));
-let library = JSON.parse(localStorage.getItem('qc.library') || '[]'); // [{id, name, path}]
-const saveLibrary = () => localStorage.setItem('qc.library', JSON.stringify(library));
+const saveSettings = () => localStorage.setItem('clipster.settings', JSON.stringify(settings));
+let library = JSON.parse(localStorage.getItem('clipster.library') || '[]'); // [{id, name, path}]
+const saveLibrary = () => localStorage.setItem('clipster.library', JSON.stringify(library));
 
 const S = {
   path: null,
@@ -3095,8 +3102,8 @@ $('#btn-open-empty').addEventListener('click', pickAndOpen);
 // ---------------------------------------------------------------------------
 // Home screen (no video open): recent videos + the videos in a folder
 // ---------------------------------------------------------------------------
-let recent = JSON.parse(localStorage.getItem('qc.recent') || '[]'); // paths, newest first
-const saveRecent = () => localStorage.setItem('qc.recent', JSON.stringify(recent));
+let recent = JSON.parse(localStorage.getItem('clipster.recent') || '[]'); // paths, newest first
+const saveRecent = () => localStorage.setItem('clipster.recent', JSON.stringify(recent));
 function rememberRecent(path) {
   recent = [path, ...recent.filter((p) => p !== path)].slice(0, 30);
   saveRecent();

@@ -14,7 +14,7 @@ const st = () => page.evaluate(() => ({
   fields: [document.querySelector('#slow-start').value, document.querySelector('#slow-end').value],
   mode: document.querySelector('#export-mode').textContent,
 }));
-await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/qc-test/src.mp4');
+await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/clipster-test/src.mp4');
 await page.waitForFunction(() => document.querySelectorAll('#tl-thumbs > div').length > 0, null, { timeout: 30000 });
 await page.evaluate(() => { document.querySelector('#video').currentTime = 8; });
 await page.waitForTimeout(300);

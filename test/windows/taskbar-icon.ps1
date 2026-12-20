@@ -1,13 +1,13 @@
-# Pins QuickCut 1.5.3 to the taskbar, updates it, and checks in a screenshot that the pin shows
-# Clipster's icon: updating straight from 1.5.3, and by way of 1.6.0, which left the old icon.
-# Only for a throwaway Windows machine (CI): it restarts Explorer and replaces the taskbar's pins.
-#
-#   pwsh test/windows/taskbar-icon.ps1 <QuickCut 1.5.3 setup> <Clipster 1.6.0 setup> <new setup>
-param([Parameter(Mandatory)][string]$Old, [Parameter(Mandatory)][string]$Between, [Parameter(Mandatory)][string]$New)
+# Only for a throwaway Windows runner. The policy replaces the user's pins.
+# Also cover the original icon left behind by the intermediate 1.6.0 build.
+param([Parameter(Mandatory)][string]$Old, [Parameter(Mandatory)][string]$New, [string]$Between)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
-$dir = "$env:LOCALAPPDATA\QuickCut"
+$product = if ((Split-Path $Old -Leaf) -like 'QuickCut_*') { 'QuickCut' } else { 'Clipster' }
+$dir = "$env:LOCALAPPDATA\$product"
+$pins = "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"
+$initial = if ($product -eq 'Clipster') { 'new' } else { 'old' }
 $layout = "$env:TEMP\taskbar-layout.xml"
 $shots = New-Item shots -ItemType Directory -Force
 
@@ -42,14 +42,14 @@ function Wait-TaskbarIcon($want, $name) {
 }
 # Windows has no command to pin an app; a taskbar layout policy does it when Explorer starts.
 function Set-Pin {
-  @'
+  @"
 <?xml version="1.0" encoding="utf-8"?>
 <LayoutModificationTemplate xmlns="http://schemas.microsoft.com/Start/2014/LayoutModification" xmlns:defaultlayout="http://schemas.microsoft.com/Start/2014/FullDefaultLayout" xmlns:taskbar="http://schemas.microsoft.com/Start/2014/TaskbarLayout" Version="1">
   <CustomTaskbarLayoutCollection PinListPlacement="Replace"><defaultlayout:TaskbarLayout><taskbar:TaskbarPinList>
-    <taskbar:DesktopApp DesktopApplicationLinkPath="%APPDATA%\Microsoft\Windows\Start Menu\Programs\QuickCut.lnk" />
+    <taskbar:DesktopApp DesktopApplicationLinkPath="%APPDATA%\Microsoft\Windows\Start Menu\Programs\$product.lnk" />
   </taskbar:TaskbarPinList></defaultlayout:TaskbarLayout></CustomTaskbarLayoutCollection>
 </LayoutModificationTemplate>
-'@ | Set-Content $layout
+"@ | Set-Content $layout
   foreach ($root in 'HKCU:', 'HKLM:') {
     $key = "$root\Software\Policies\Microsoft\Windows\Explorer"
     New-Item $key -Force | Out-Null
@@ -61,18 +61,35 @@ function Set-Pin {
   if (-not (Get-Process explorer -ErrorAction Ignore)) { Start-Process explorer }
 }
 
-foreach ($path in @{ name = 'from-1.5.3'; setups = @($New) }, @{ name = 'by-way-of-1.6.0'; setups = @($Between, $New) }) {
+$paths = @(@{ name = "from-$product"; setups = @($New) })
+if ($Between) { $paths += @{ name = 'by-way-of-1.6.0'; setups = @($Between, $New) } }
+foreach ($path in $paths) {
   Write-Host "`n$($path.name)"
   Run $Old '/S'
   Set-Pin
-  Wait-TaskbarIcon 'old' "$($path.name)-pinned"
+  Wait-TaskbarIcon $initial "$($path.name)-pinned"
+  $shell = New-Object -ComObject WScript.Shell
+  $links = @(Get-ChildItem $pins -Filter '*.lnk' | Where-Object {
+    $shell.CreateShortcut($_.FullName).TargetPath -eq "$dir\quickcut.exe"
+  })
+  if (!$links.Count) { throw 'No taskbar link to the original app' }
   Start-Process "$dir\quickcut.exe"
   Start-Sleep 8
   foreach ($setup in $path.setups) { Run $setup '/P /R /UPDATE /ARGS'; Start-Sleep 8 }
+  if (Test-Path "$dir\quickcut.exe") { throw 'Old executable left behind' }
+  if ((Get-Process clipster).Path -notcontains "$dir\clipster.exe") { throw 'Update did not restart Clipster' }
   Wait-TaskbarIcon 'new' "$($path.name)-updated"
-  Get-Process quickcut -ErrorAction Ignore | Stop-Process -Force
+  Get-Process clipster | Stop-Process -Force
   Start-Sleep 3
   Wait-TaskbarIcon 'new' "$($path.name)-closed"
+  foreach ($link in $links) {
+    if ($shell.CreateShortcut($link.FullName).TargetPath -ne "$dir\clipster.exe") { throw "Stale pin $link" }
+  }
+  Start-Process $links[0].FullName
+  Start-Sleep 5
+  if ((Get-Process clipster).Path -notcontains "$dir\clipster.exe") { throw 'Pin did not launch Clipster' }
+  Get-Process clipster | Stop-Process -Force
+  Start-Sleep 2
   Run "$dir\uninstall.exe" "/S _?=$dir"
   Remove-Item $dir -Recurse -Force
   Remove-Item 'HKCU:\Software\Noah Hendrickson\Clipster' -Recurse -ErrorAction Ignore
