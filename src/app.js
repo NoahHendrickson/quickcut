@@ -1829,9 +1829,10 @@ let lastPointer = '';
 let pointerAt = null; // last cursor position in the window (null = outside it)
 /** Cursor over the bar? (Not :hover: that isn't updated when the bar reappears under a still cursor.) */
 function pointerOverBar() {
+  const over = 18; // the seek bar's grab area and its pin's head reach this far above the bar
   if (!pointerAt) return false;
   const r = $('#watchbar').getBoundingClientRect();
-  return pointerAt.x >= r.left && pointerAt.x <= r.right && pointerAt.y >= r.top - 6 && pointerAt.y <= r.bottom;
+  return pointerAt.x >= r.left && pointerAt.x <= r.right && pointerAt.y >= r.top - over && pointerAt.y <= r.bottom;
 }
 document.addEventListener('pointermove', (e) => {
   pointerAt = { x: e.clientX, y: e.clientY };
@@ -1856,7 +1857,7 @@ let lastWatchT = -1;
 const frameCount = () => Math.max(1, Math.round(duration() * fps()));
 const frameAt = (t) => clamp(Math.floor(t * fps() + 1e-6) + 1, 1, frameCount());
 /** Watch speed: 1 -> "1.0", 0.25 -> "0.25" (like the design's "1.0"). */
-/** The labels either side of the seek bar: whole seconds (the tooltips show the exact time). */
+/** The labels below the seek bar: whole seconds (the tooltips show the exact time). */
 const fmtLabel = (t) => formatTime(t, false);
 const fmtRate = (v) => (Number.isInteger(v) ? v.toFixed(1) : fmtSpeed(v));
 function renderWatchTime(t) {
@@ -1876,7 +1877,7 @@ function renderWatch() {
   $('#w-speed').classList.toggle('changed', Math.abs(r - 1) > 1e-6);
   $('#w-total').textContent = !S.path ? '0:00' : settings.showFrames ? `of ${frameCount().toLocaleString()}` : formatTime(duration(), false);
   if (S.path) {
-    // Room for the longest text: the bar never changes size as the numbers change.
+    // Room for the longest text: nothing moves as the numbers change.
     const d = duration();
     // Frame numbers are longer, so they only take their room while they're shown.
     const room = (frames) => (settings.showFrames ? frames : fmtLabel(d));
@@ -1932,19 +1933,24 @@ function scrubBubble(t, kind, sub = '', dx = null) {
 }
 const KNOB_DX = { in: 0, out: 0 }; // anchors are centred on their time
 /**
- * Put a tooltip over x (px within its container). The pill may extend past the container (over
- * the time labels or the video) and only stops at the window's edges, so the tail rarely has to
- * slide; when it does, it stays under the pill's flat bottom edge, never its rounded corners.
+ * Put a tooltip over x (px within its container). The pill may extend past the container and stops 4px
+ * from the window's edges. There its tail slides on towards x, all the way to the pill's end: the corner
+ * it reaches loses its rounding, and the side of the tail that would stick out is cut off.
  */
 function placeTip(el, x) {
   const half = el.offsetWidth / 2;
   const box = el.offsetParent ? el.offsetParent.getBoundingClientRect() : { left: 0 };
-  const minL = -box.left + half + 8;
-  const maxL = innerWidth - box.left - half - 8;
+  const minL = -box.left + half + 4;
+  const maxL = innerWidth - box.left - half - 4;
   const left = clamp(x, minL, Math.max(minL, maxL));
   el.style.left = `${left}px`;
-  const flat = Math.max(0, half - 13 - 16); // 13px corner radius, 16px half the tail
-  el.style.setProperty('--tail', `${clamp(x - left, -flat, flat)}px`);
+  const tail = clamp(x - left, -half, half);
+  el.style.setProperty('--tail', `${tail}px`);
+  const TAIL = 16, CORNER = 13; // half the tail's width, the pill's corner radius (style.css)
+  for (const [side, room] of [['l', half + tail], ['r', half - tail]]) {
+    el.style.setProperty(`--corner-${side}`, `${clamp(room - TAIL, 0, CORNER)}px`);
+    el.style.setProperty(`--cut-${side}`, `${Math.max(0, TAIL - room)}px`);
+  }
 }
 scrub.addEventListener('pointerdown', (e) => {
   if (!S.path || e.button !== 0) return;
@@ -1981,7 +1987,7 @@ scrub.addEventListener('pointermove', (e) => {
   const r = scrub.getBoundingClientRect();
   hv.hidden = false;
   hv.textContent = fmt(scrubT(e));
-  placeTip(hv, e.clientX - r.left, r.width);
+  placeTip(hv, clamp(e.clientX - r.left, 0, r.width)); // the bar can be grabbed a little past both ends of the video
 });
 scrub.addEventListener('pointerleave', () => ($('#w-hover').hidden = true));
 
@@ -2575,7 +2581,7 @@ function renderQuickTrim() {
   // Lossless cuts start on a keyframe: the start knob's tooltip and Save ▾ say where.
   const plan = planExport(S.info, { ...quickEdit(), exact: false });
   q.lead = !q.exact && !settings.discord && S.keyframeFor === S.inT && plan.snapDelta > 0.0005 ? plan.snapDelta : 0;
-  // The labels either side of the bar show the trim's start and end.
+  // The labels below the bar show the trim's start and end.
   $('#w-time').textContent = fmtLabel(S.inT);
   $('#w-total').textContent = fmtLabel(S.outT);
   $('#w-time').title = 'Start of the trim';
