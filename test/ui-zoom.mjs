@@ -13,7 +13,7 @@ const vals = () => page.evaluate(() => ({
   firstTileImage: document.querySelector('#tl-thumbs > div')?.style.backgroundImage.replace(/^url\("?|"?\)$/g, ''),
 }));
 const parse = (s) => { const [m, sec] = s.split(':'); return Number(m) * 60 + Number(sec); };
-await drop('/tmp/qc-test/src.mp4');
+await drop('/tmp/clipster-test/src.mp4');
 await page.waitForFunction(() => document.querySelectorAll('#tl-thumbs > div').length > 0, null, { timeout: 30000 });
 await page.fill('#in-time', '0:07.00'); await page.press('#in-time', 'Enter');
 await page.fill('#out-time', '0:08.50'); await page.press('#out-time', 'Enter');
@@ -25,7 +25,7 @@ await shot('20-short-selection');
 await page.click('#zoom-sel');
 await page.waitForTimeout(2000);
 console.log('direct filmstrip call:', await page.evaluate(async () => {
-  try { return await window.__TAURI__.core.invoke('filmstrip', { path: '/tmp/qc-test/src.mp4', start: 6.9, duration: 1.8, count: 20, height: 112 }); } catch (e) { return 'ERR ' + e; }
+  try { return await window.__TAURI__.core.invoke('filmstrip', { path: '/tmp/clipster-test/src.mp4', start: 6.9, duration: 1.8, count: 20, height: 112 }); } catch (e) { return 'ERR ' + e; }
 }));
 const zv = await vals();
 console.log('zoomed to selection', JSON.stringify(zv));

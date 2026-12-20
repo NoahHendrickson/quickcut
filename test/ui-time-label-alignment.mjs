@@ -4,7 +4,7 @@ import { startApp } from './harness.mjs';
 
 const { page, browser, server } = await startApp({ dpr: Number(process.env.DPR || 2) });
 await page.waitForFunction(() => typeof window.__dropHandler === 'function', null, { timeout: 20000 });
-await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/qc-test/src.mp4');
+await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/clipster-test/src.mp4');
 await page.waitForFunction(() => document.querySelector('#video').readyState >= 2, null, { timeout: 30000 });
 await page.evaluate(() => { document.querySelector('#video').currentTime = 0; });
 await page.mouse.move(600, 200); await page.waitForTimeout(250);

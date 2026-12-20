@@ -1,6 +1,3 @@
-# Clipster was called QuickCut up to 1.5.3: check on real Windows that updating turns an
-# installed QuickCut into Clipster, and its taskbar pin gets the new icon
-# (src-tauri/windows/hooks.nsh, src-tauri/src/icons.rs).
 name: Installer upgrade
 on:
   workflow_dispatch:
@@ -8,7 +5,9 @@ on:
     paths:
       - src-tauri/tauri.conf.json
       - src-tauri/windows/**
-      - src-tauri/src/icons.rs
+      - src-tauri/src/**
+      - src-tauri/Cargo.toml
+      - src/app.js
       - test/windows/**
       - .github/workflows/installer-upgrade.yml
 # Actions are pinned to a commit (a moved tag can't change what runs), and the checkout
@@ -17,6 +16,14 @@ permissions:
   contents: read
 jobs:
   upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '1.5.3'
+            product: QuickCut
+          - version: '1.10.0'
+            product: Clipster
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -30,27 +37,33 @@ jobs:
       - name: Build the installer (unsigned)
         shell: bash
         run: |
-          echo '{"bundle":{"createUpdaterArtifacts":false}}' > unsigned.json
+          echo '{"version":"1.11.0","bundle":{"createUpdaterArtifacts":false}}' > unsigned.json
           npx tauri build --config unsigned.json
-      - name: Upgrade from QuickCut 1.5.3
+      - name: Upgrade from ${{ matrix.product }} ${{ matrix.version }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v1.5.3 --pattern 'QuickCut_1.5.3_x64-setup.exe'
+          $asset = '${{ matrix.product }}_${{ matrix.version }}_x64-setup.exe'
+          gh release download v${{ matrix.version }} --pattern $asset
           $new = (Get-Item src-tauri/target/release/bundle/nsis/Clipster_*-setup.exe).FullName
-          ./test/windows/installer-upgrade.ps1 (Get-Item QuickCut_1.5.3_x64-setup.exe).FullName $new
-      - name: A taskbar pin gets the new icon
+          ./test/windows/installer-upgrade.ps1 (Get-Item $asset).FullName $new
+      - name: Taskbar pin keeps working and shows the current icon
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v1.6.0 --pattern 'Clipster_1.6.0_x64-setup.exe'
+          $old = (Get-Item '${{ matrix.product }}_${{ matrix.version }}_x64-setup.exe').FullName
           $new = (Get-Item src-tauri/target/release/bundle/nsis/Clipster_*-setup.exe).FullName
-          ./test/windows/taskbar-icon.ps1 (Get-Item QuickCut_1.5.3_x64-setup.exe).FullName (Get-Item Clipster_1.6.0_x64-setup.exe).FullName $new
+          $between = $null
+          if ('${{ matrix.version }}' -eq '1.5.3') {
+            gh release download v1.6.0 --pattern 'Clipster_1.6.0_x64-setup.exe'
+            $between = (Get-Item Clipster_1.6.0_x64-setup.exe).FullName
+          }
+          ./test/windows/taskbar-icon.ps1 $old $new $between
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: taskbar
+          name: taskbar-${{ matrix.version }}
           path: shots
           if-no-files-found: ignore

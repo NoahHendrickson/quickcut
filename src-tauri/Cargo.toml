@@ -1,5 +1,5 @@
 [package]
-name = "quickcut"
+name = "clipster"
 version = "1.10.0"
 edition = "2021"
 description = "Fast, lossless video trimming"
@@ -16,6 +16,11 @@ tokio = { version = "1", features = ["time"] }
 trash = "5.3.0"
 tauri-plugin-updater = "2"
 sha2 = "0.10"
+tempfile = "3"
+
+[target.'cfg(windows)'.dependencies]
+dirs = "7"
+rfd = { version = "0.17", default-features = false }
 
 [profile.release]
 opt-level = 3

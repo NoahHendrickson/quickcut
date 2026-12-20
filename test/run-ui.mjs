@@ -6,14 +6,14 @@
 //   node test/run-ui.mjs            all of them
 //   node test/run-ui.mjs flow split only test/ui-flow.mjs and test/ui-split.mjs
 //
-// Needs Google Chrome, ffmpeg, and the clips from test/make-media.sh in /tmp/qc-test.
+// Needs Google Chrome, ffmpeg, and the clips from test/make-media.sh in /tmp/clipster-test.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const MEDIA = '/tmp/qc-test';
+const MEDIA = '/tmp/clipster-test';
 if (!fs.existsSync(`${MEDIA}/src.mp4`)) {
   console.error(`No test media in ${MEDIA}. Run: sh test/make-media.sh ${MEDIA}`);
   process.exit(1);
@@ -25,9 +25,9 @@ function resetFixtures() {
   for (const f of fs.readdirSync(MEDIA)) if (/^(src|work)_(edit|part)/.test(f)) fs.rmSync(path.join(MEDIA, f));
   fs.rmSync(`${MEDIA}/trash`, { recursive: true, force: true });
   fs.copyFileSync(`${MEDIA}/src.mp4`, `${MEDIA}/work.mp4`); // ui-flow replaces this one
-  fs.rmSync('/tmp/qc-split', { recursive: true, force: true }); // ui-split splits in here
-  fs.mkdirSync('/tmp/qc-split', { recursive: true });
-  fs.copyFileSync(`${MEDIA}/src.mp4`, '/tmp/qc-split/src.mp4');
+  fs.rmSync('/tmp/clipster-split', { recursive: true, force: true }); // ui-split splits in here
+  fs.mkdirSync('/tmp/clipster-split', { recursive: true });
+  fs.copyFileSync(`${MEDIA}/src.mp4`, '/tmp/clipster-split/src.mp4');
   fs.mkdirSync('/tmp/hi', { recursive: true }); // close-up screenshots
 }
 

@@ -42,7 +42,7 @@ const md5 = (f) => execFileSync('md5', ['-q', f]).toString().trim();
 
 await page.waitForTimeout(700);
 await shot('00-empty');
-await drop('/tmp/qc-test/src.mp4');
+await drop('/tmp/clipster-test/src.mp4');
 await page.waitForFunction(() => document.querySelector('#video').readyState >= 2 && document.querySelectorAll('#tl-thumbs > div').length > 0, null, { timeout: 30000 });
 await page.waitForTimeout(400);
 await log('opened');
@@ -100,7 +100,7 @@ await shot('09-exported');
 console.log('result:', (await page.textContent('#export-result')).replace(/\s+/g, ' '));
 
 // Split (on another clip)
-await drop('/tmp/qc-test/work.mp4');
+await drop('/tmp/clipster-test/work.mp4');
 await page.waitForFunction(() => document.title.startsWith('work') && document.querySelectorAll('#tl-thumbs > div').length > 0, null, { timeout: 30000 });
 await seekTo(6.5);
 // Split now lives in a dialog (P works in Edit too)
@@ -112,7 +112,7 @@ await page.keyboard.press('Escape');
 await page.waitForTimeout(150);
 
 // Replace original with inline confirmation
-const before = md5('/tmp/qc-test/work.mp4');
+const before = md5('/tmp/clipster-test/work.mp4');
 await tool('trim');
 await page.fill('#out-time', '0:05.00');
 await page.press('#out-time', 'Enter');
@@ -129,12 +129,12 @@ await shot('11-replace');
 await page.click('#btn-export');
 await page.waitForTimeout(200);
 await shot('12-replace-confirm');
-check('replace: the first click only asks to confirm', md5('/tmp/qc-test/work.mp4') === before && (await state()).btn === 'Click to confirm', (await state()).btn);
+check('replace: the first click only asks to confirm', md5('/tmp/clipster-test/work.mp4') === before && (await state()).btn === 'Click to confirm', (await state()).btn);
 await page.click('#btn-export');
 await page.waitForFunction(() => document.querySelector('#export-result').innerText.includes('Replaced'), null, { timeout: 60000 });
 await page.waitForTimeout(400);
-const dur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', '/tmp/qc-test/work.mp4']).toString());
-check('replace: the file is now the 5s trim, the old version is kept', Math.abs(dur - 5) < 0.1 && md5('/tmp/qc-test/trash/work.mp4') === before, `${dur.toFixed(2)}s`);
+const dur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', '/tmp/clipster-test/work.mp4']).toString());
+check('replace: the file is now the 5s trim, the old version is kept', Math.abs(dur - 5) < 0.1 && md5('/tmp/clipster-test/trash/work.mp4') === before, `${dur.toFixed(2)}s`);
 // The editor carries on with the replaced file, not the 20s one that is gone.
 const after = await page.evaluate(() => ({
   title: document.title, total: document.querySelector('#time-total').textContent, out: document.querySelector('#out-time').value,

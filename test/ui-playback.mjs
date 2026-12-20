@@ -14,7 +14,7 @@ const frameInfo = () => page.evaluate(() => {
   return { dpr: d, rect: [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 1000) / 1000), onWholeDevicePixels: [r.left, r.top, r.width, r.height].every(whole),
     proxyLabel: !document.querySelector('#w-proxy').hidden, src: document.querySelector('#video').currentSrc.split('/').pop() };
 });
-await open('/tmp/qc-test/src.mp4');
+await open('/tmp/clipster-test/src.mp4');
 await page.waitForFunction(() => document.querySelector('#video').readyState >= 2, null, { timeout: 30000 });
 await page.waitForTimeout(300);
 console.log('h264 file   ', JSON.stringify(await frameInfo()));
@@ -24,13 +24,13 @@ for (const [w, h] of [[1111, 777], [1287, 803], [999, 600]]) {
 }
 if (!process.env.DPR || process.env.DPR === '1') {
   await page.setViewportSize({ width: 1320, height: 840 });
-  await open('/tmp/qc-test/prores.mov');
+  await open('/tmp/clipster-test/prores.mov');
   await page.waitForFunction(() => !document.querySelector('#w-proxy').hidden, null, { timeout: 60000 });
   await page.waitForTimeout(500);
   console.log('prores file ', JSON.stringify(await frameInfo()));
   await page.mouse.move(5, 5);
   await page.screenshot({ path: `${SHOTS}/73-preview-copy.png` });
-  await open('/tmp/qc-test/src.mp4');
+  await open('/tmp/clipster-test/src.mp4');
   await page.waitForFunction(() => document.querySelector('#video').readyState >= 2 && document.querySelector('#video').currentSrc.includes('/media/'), null, { timeout: 30000 });
   await page.waitForTimeout(300);
   console.log('back to h264', JSON.stringify(await frameInfo()));

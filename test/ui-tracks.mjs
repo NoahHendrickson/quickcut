@@ -60,7 +60,7 @@ const waitState = (s) => page.waitForFunction((s) => (document.querySelector('#m
 const inStep = (r, what) => check(`${what}: in step (worst ${r.max} ms)`, r.n > 20 && r.max <= 40, JSON.stringify(r));
 
 // 1. One audio track: no mixed sound, the video plays its own, as always.
-await open('/tmp/qc-test/src.mp4');
+await open('/tmp/clipster-test/src.mp4');
 await page.waitForTimeout(800);
 let s = await st();
 check('single track: no mixed sound asked for or loaded', calls.mix.length === 0 && s.state === 'off' && !s.src, JSON.stringify(s));
@@ -72,7 +72,7 @@ await key('Space');
 // 2. Three tracks. While the mixed sound is being made, the video plays as it is (its first track);
 //    then the sound switches over without stopping the video.
 mixDelay = 1500;
-await open('/tmp/qc-test/tracks3.mp4');
+await open('/tmp/clipster-test/tracks3.mp4');
 await key('Space', 400);
 s = await st();
 check('3 tracks, while mixing: the video plays its own sound meanwhile', !s.vPaused && !s.vMuted && s.state === 'off', JSON.stringify(s));
@@ -198,7 +198,7 @@ const outputs = [];
 const saveAndProbe = async () => {
   await page.keyboard.press('Control+s');
   await page.waitForFunction(() => !document.querySelector('#export-result').hidden, null, { timeout: 30000 });
-  const out = fs.readFileSync('/tmp/qc-shots/last-args.txt', 'utf8').trim().split('\n').pop();
+  const out = fs.readFileSync('/tmp/clipster-shots/last-args.txt', 'utf8').trim().split('\n').pop();
   outputs.push(out);
   return execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name', '-of', 'csv=p=0', out]).toString().trim().split('\n');
 };
@@ -208,13 +208,13 @@ await page.check('#keep-tracks');
 await page.waitForTimeout(200);
 ex = await exportText();
 check('keep separate: lossless again, and it says so', ex.mode.includes('Lossless: original quality') && ex.detail.includes('Keeps its 3 audio tracks separate') && ex.keep, JSON.stringify(ex));
-check('keep separate: remembered in the settings', await page.evaluate(() => JSON.parse(localStorage.getItem('qc.settings')).keepTracks === true));
+check('keep separate: remembered in the settings', await page.evaluate(() => JSON.parse(localStorage.getItem('clipster.settings')).keepTracks === true));
 streams = await saveAndProbe();
 check('keep separate: all 3 tracks saved', streams.filter((x) => x.endsWith(',audio')).length === 3, streams.join(' '));
 
 // 5. An old Mix + Game + Mic clip: only its Mix track, everywhere.
 await page.uncheck('#keep-tracks');
-await open('/tmp/qc-test/mixclip.mp4');
+await open('/tmp/clipster-test/mixclip.mp4');
 await waitState('on');
 ex = await exportText();
 const label = await page.evaluate(() => document.querySelector('#tl-audio-label').textContent);
@@ -222,7 +222,7 @@ check('Mix clip: the preview and the waveform use the Mix track alone', calls.mi
 check('Mix clip: the export copies the Mix track, losslessly', ex.mode.includes('Lossless: original quality') && ex.detail.includes('its Mix track'), JSON.stringify(ex));
 check('Mix clip: the audio lane says it plays the Mix track', label === 'Video sound · Mix track', label);
 await page.mouse.move(5, 5);
-await page.screenshot({ path: '/tmp/qc-demo/shots/80-mix-track.png' });
+await page.screenshot({ path: '/tmp/clipster-demo/shots/80-mix-track.png' });
 
 // 5b. Editing a Mix clip: pick its separate tracks instead, and set each one's level.
 await key('e', 300);
@@ -254,7 +254,7 @@ check('mic muted: its row says so, the preview mixes the game alone (mic at 0)',
 const mutedLane = await page.evaluate(() => document.querySelector('#tl-tracks .track-row[data-track="2"] .track-clip').classList.contains('muted'));
 check('mic muted: its lane is greyed', mutedLane);
 await page.mouse.move(5, 5);
-await page.screenshot({ path: '/tmp/qc-demo/shots/81-separate-tracks.png' });
+await page.screenshot({ path: '/tmp/clipster-demo/shots/81-separate-tracks.png' });
 // Export: one track, the game alone.
 await page.click('#btn-export');
 await page.waitForTimeout(300);
@@ -271,14 +271,14 @@ tu = await tracksUi();
 check('back to Mix: no track rows, the Mix track plays', tu.pickLabel === 'Mix' && tu.rows.length === 0 && calls.mix.at(-1) === '0', JSON.stringify({ tu, mix: calls.mix.at(-1) }));
 
 // 5c. Three tracks and no Mix track: a row per track, no Mix choice.
-await open('/tmp/qc-test/tracks3.mp4');
+await open('/tmp/clipster-test/tracks3.mp4');
 await page.waitForTimeout(600);
 tu = await tracksUi();
 check('3 tracks, no Mix: no Mix choice, a row for each track', !tu.pick && tu.rows.length === 3, JSON.stringify(tu));
 await key('w', 300);
 
 // 6. Back to a single-track video: its own sound again, nothing left over.
-await open('/tmp/qc-test/sync.mp4');
+await open('/tmp/clipster-test/sync.mp4');
 await page.waitForTimeout(500);
 s = await st();
 check('single track after a multi-track one: the video unmuted, no mixed sound', s.state === 'off' && !s.src && !s.vMuted, JSON.stringify(s));

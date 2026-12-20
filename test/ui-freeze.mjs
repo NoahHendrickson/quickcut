@@ -17,7 +17,7 @@ const st = () => page.evaluate(() => ({
 }));
 const log = async (l) => console.log(l.padEnd(18), JSON.stringify(await st()));
 await page.waitForFunction(() => typeof window.__dropHandler === 'function', null, { timeout: 20000 });
-await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/qc-test/src.mp4');
+await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/clipster-test/src.mp4');
 await page.waitForFunction(() => document.querySelectorAll('#tl-thumbs > div').length > 0, null, { timeout: 30000 });
 await page.evaluate(() => { document.querySelector('#video').currentTime = 5.3; });
 await page.waitForTimeout(300);
@@ -58,7 +58,7 @@ await page.click('#btn-export'); await page.waitForTimeout(200);
 await page.click('#btn-export');
 await page.waitForFunction(() => !document.querySelector('#export-result').hidden, null, { timeout: 120000 });
 const name = (await page.textContent('#export-result .dim')).trim();
-const dur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', `/tmp/qc-test/${name}`]).toString());
+const dur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', `/tmp/clipster-test/${name}`]).toString());
 console.log('exported'.padEnd(18), name, dur.toFixed(2) + 's', '| 20s + 3s hold:', Math.abs(dur - 23) < 0.1, '|', (await st()).mode);
 // Delete removes it
 await page.click('.freeze-clip'); await page.keyboard.press('Delete'); await page.waitForTimeout(150);

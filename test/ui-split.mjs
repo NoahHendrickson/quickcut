@@ -16,7 +16,7 @@ const st = () => page.evaluate(() => ({
 const log = async (l) => console.log(l.padEnd(16), JSON.stringify(await st()));
 const settle = () => page.waitForFunction(() => !document.querySelector('#split-list').classList.contains('pending') && !/Finding/.test(document.querySelector('#split-note').textContent), null, { timeout: 20000 });
 await page.waitForFunction(() => typeof window.__dropHandler === 'function', null, { timeout: 20000 });
-await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/qc-split/src.mp4');
+await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/clipster-split/src.mp4');
 await page.waitForFunction(() => document.querySelector('#video').readyState >= 2, null, { timeout: 30000 });
 await page.waitForTimeout(300);
 await page.mouse.move(5, 5);
@@ -40,13 +40,13 @@ await page.click('#split-go');
 await page.waitForFunction(() => !document.querySelector('#split-done').hidden, null, { timeout: 120000 });
 await log('done');
 await page.screenshot({ path: `${SHOTS}/82-split-done.png` });
-const outs = fs.readdirSync('/tmp/qc-split').filter((f) => f.includes('_part')).sort();
-const durs = outs.map((f) => Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', `/tmp/qc-split/${f}`]).toString()));
+const outs = fs.readdirSync('/tmp/clipster-split').filter((f) => f.includes('_part')).sort();
+const durs = outs.map((f) => Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', `/tmp/clipster-split/${f}`]).toString()));
 console.log("files:", outs.join(' '), '| durations:', durs.map((d) => d.toFixed(2)).join(' '), '| total', durs.reduce((a, b) => a + b, 0).toFixed(2));
 // Lossless: every part's video packets are the source's packets
 const pk = (f, extra = []) => execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', ...extra, '-show_entries', 'packet=size', '-of', 'csv=p=0', f]).toString().trim().split('\n');
-const src = pk('/tmp/qc-split/src.mp4');
-const joined = outs.flatMap((f) => pk(`/tmp/qc-split/${f}`));
+const src = pk('/tmp/clipster-split/src.mp4');
+const joined = outs.flatMap((f) => pk(`/tmp/clipster-split/${f}`));
 check('split: the parts hold exactly the source\'s video packets, in order', joined.length === src.length && joined.every((s, i) => s === src[i]), `source ${src.length}, parts ${joined.length}`);
 await page.click('#split-close'); await page.waitForTimeout(150);
 
@@ -65,14 +65,14 @@ commands.output_path = async (a) => {
 await page.keyboard.press('p'); await page.waitForTimeout(100); await settle();
 await page.click('#split-go');
 await atGap; // part 1 is saved, part 2 hasn't started
-await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/qc-test/multi.mp4');
+await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/clipster-test/multi.mp4');
 await page.waitForFunction(() => !document.querySelector('#toast').hidden && /Wait for/.test(document.querySelector('#toast').textContent), null, { timeout: 5000 });
 check('split: another video dropped meanwhile is turned away', /Wait for the split/.test(await toastText()) && (await page.title()).startsWith('src.mp4'), `${await toastText()} | ${await page.title()}`);
 await page.click('#split-cancel'); // "Stop"
 release();
 await page.waitForFunction(() => /Split stopped/.test(document.querySelector('#toast').textContent), null, { timeout: 10000 });
 commands.output_path = realOutputPath;
-const outs2 = fs.readdirSync('/tmp/qc-split').filter((f) => f.includes('_part'));
+const outs2 = fs.readdirSync('/tmp/clipster-split').filter((f) => f.includes('_part'));
 check('split: Stop between two parts stops the rest', /1 of \d+ parts were saved/.test(await toastText()) && outs2.length === outs.length + 1, `${await toastText()} | ${outs2.length - outs.length} new file(s)`);
 await page.waitForFunction(() => !document.querySelector('#split-done').hidden, null, { timeout: 5000 });
 await page.click('#split-close'); await page.waitForTimeout(150);

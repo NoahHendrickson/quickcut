@@ -11,7 +11,7 @@ import {
   discordTarget, DISCORD_PLANS,
 } from '../src/ffargs.js';
 
-const dir = process.argv[2] || '/tmp/qc-test';
+const dir = process.argv[2] || '/tmp/clipster-test';
 const out = path.join(dir, 'out');
 mkdirSync(out, { recursive: true });
 

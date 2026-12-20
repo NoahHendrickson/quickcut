@@ -4,7 +4,7 @@ import { startApp, check } from './harness.mjs';
 
 const { page, browser, server, errors, SHOTS } = await startApp();
 await page.waitForFunction(() => typeof window.__dropHandler === 'function', null, { timeout: 20000 });
-await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/qc-test/src.mp4');
+await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/clipster-test/src.mp4');
 await page.waitForFunction(() => document.querySelector('#video').readyState >= 2, null, { timeout: 30000 });
 // Where the pin is (px): from each end's knob, and from where its time belongs on the bar
 const geo = (a = '#w-la', b = '#w-lb') => page.evaluate(([a, b]) => {

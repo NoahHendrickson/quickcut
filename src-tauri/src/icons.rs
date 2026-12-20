@@ -1,4 +1,4 @@
-//! `quickcut.exe --refresh-icons`, which the installer runs after every install and update.
+//! `clipster.exe --refresh-icons`, which the installer runs after every install and update.
 //!
 //! Windows remembers the icon of an exe by its path, so after an update a taskbar pin kept
 //! showing the old icon. The taskbar redraws a pin once it's told about the exe, the pin and
@@ -26,7 +26,7 @@ pub fn refresh() {
     if let Ok(exe) = env::current_exe() {
         updated(&exe);
     }
-    // Every pin, because a pin keeps the name it was made with (QuickCut or Clipster).
+    // Every pin, because a pin keeps the name it was made with.
     if let Some(appdata) = env::var_os("APPDATA") {
         let pins = Path::new(&appdata).join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
         for pin in fs::read_dir(pins).into_iter().flatten().flatten() {

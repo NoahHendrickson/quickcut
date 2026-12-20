@@ -20,7 +20,7 @@ await page.waitForTimeout(1500);
 check('home screen: no frames while idle', (await framesIn(1000)) === 0);
 
 await page.waitForFunction(() => typeof window.__dropHandler === 'function', null, { timeout: 20000 });
-await page.evaluate(() => window.__dropHandler({ payload: { type: 'drop', paths: ['/tmp/qc-test/src.mp4'] } }));
+await page.evaluate(() => window.__dropHandler({ payload: { type: 'drop', paths: ['/tmp/clipster-test/src.mp4'] } }));
 await page.waitForFunction(() => document.querySelector('#video').readyState >= 2, null, { timeout: 30000 });
 await page.waitForTimeout(1500);
 check('video open and paused: no frames while idle', (await framesIn(1000)) === 0);

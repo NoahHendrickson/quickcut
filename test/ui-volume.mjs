@@ -5,7 +5,7 @@ import { startApp, check } from './harness.mjs';
 
 const { page, browser, server, errors, SHOTS } = await startApp({ dpr: 4 });
 await page.waitForFunction(() => typeof window.__dropHandler === 'function', null, { timeout: 20000 });
-await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/qc-test/src.mp4');
+await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths: [p] } }), '/tmp/clipster-test/src.mp4');
 await page.waitForFunction(() => document.querySelector('#video').readyState >= 2, null, { timeout: 30000 });
 
 const waves = () => page.evaluate(() => { const i = document.querySelector('#w-mute use').getAttribute('href'); return i === '#i-mute' ? 0 : document.querySelector(i).querySelectorAll('path').length; });
