@@ -35,4 +35,8 @@ ffmpeg -v error -y -f lavfi -i "$FLASH" -filter_complex "$GAME,asplit=2[g0][g1];
 ffmpeg -v error -y -i mixclip.mp4 -map 0 -c copy -metadata:s handler_name= -metadata:s:a:0 title=Mix -metadata:s:a:1 title=Game -metadata:s:a:2 title=Mic mixclip.mkv
 # A format the webview can't play (the UI tests use it for the preview-copy path).
 ffmpeg -v error -y -f lavfi -i testsrc2=s=1920x1080:r=60 -f lavfi -i "sine=f=440:r=48000" -t 6 -c:v prores_ks -profile:v 0 -pix_fmt yuv422p10le -c:a pcm_s16le prores.mov
+# For the Discord saves: H.264 with sound that isn't AAC, AV1 (what GPU recorders write), and HDR.
+ffmpeg -v error -y -i sync.mkv -c:v copy -c:a flac h264flac.mkv
+ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=60 -f lavfi -i "sine=f=440:r=48000" -t 6 -c:v libsvtav1 -preset 10 -svtav1-params log-level=0 -g 120 -pix_fmt yuv420p -c:a aac av1.mp4 2>/dev/null
+ffmpeg -v error -y -f lavfi -i "color=red:s=640x360:r=30" -t 3 -vf "scale=out_color_matrix=bt2020nc:out_primaries=bt2020:out_transfer=smpte2084,format=yuv420p10le" -c:v libx265 -x265-params log-level=error -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -tag:v hvc1 hdr.mp4
 echo "test media in $D"

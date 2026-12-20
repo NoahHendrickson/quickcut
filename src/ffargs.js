@@ -7,6 +7,8 @@
 //   * Slow motion / exact  -> video re-encoded at near-lossless quality, on the GPU if possible.
 //   * Several audio tracks -> mixed into one (most players and Discord only play the first),
 //                             video still copied; or kept as they are (edit.keepTracks).
+//   * For Discord          -> an H.264 MP4 with one AAC track, which plays in the chat; stream copy
+//                             when the clip is H.264 already, else re-encoded (edit.discord).
 
 export const ENCODERS = {
   h264: { nvenc: 'h264_nvenc', amf: 'h264_amf', qsv: 'h264_qsv', cpu: 'libx264' },
@@ -26,6 +28,54 @@ export const QUALITY = {
   high: { cpu264: 16, cpu265: 18, hw: 18 },
   max: { cpu264: 12, cpu265: 14, hw: 14 },
 };
+
+// A video for Discord: H.264, 8-bit, in an MP4. AV1 and HEVC uploads often show up as a plain
+// file instead of playing in the chat. `edit.discord` is the sender's plan, which sets the largest file.
+export const DISCORD_PLANS = {
+  free: { label: 'Free', size: '20 MB', bytes: 20e6 },
+  basic: { label: 'Nitro Basic', size: '50 MB', bytes: 50e6 },
+  nitro: { label: 'Nitro', size: '1 GB', bytes: 1e9 },
+};
+// Measured with VMAF on a busy 1440p 120 fps game clip: 40 Mbps at 60 fps looks like the original
+// (97; 120 fps needs far more for less: 94 at 50 Mbps), and more only makes uploads slower.
+const DISCORD_RATE = 40e6;
+const DISCORD_COPY_RATE = 60e6; // H.264 above this is re-encoded: too much to stream smoothly
+const DISCORD_QUALITY = { cpu264: 20, hw: 23 };
+const DISCORD_MAX_SIDE = 4096; // the largest picture GPU H.264 encoders take
+// Picture sizes (the short side) and frame rates, best first, with the bits per pixel below which
+// the next one looks better: a smaller clean picture beats a larger blocky one (same measurements).
+const DISCORD_SHAPES = [
+  { side: 1440, fps: 60, bpp: 0.09 },
+  { side: 1080, fps: 60, bpp: 0.065 },
+  { side: 720, fps: 60, bpp: 0.06 },
+  { side: 720, fps: 30, bpp: 0.05 },
+  { side: 540, fps: 30, bpp: 0 },
+];
+
+/**
+ * How to fit `dur` seconds of a video in a Discord plan's limit at the best quality: the picture size,
+ * frame rate and bitrates. `fit` (below 1) aims lower, for when a file came out too big.
+ */
+export function discordTarget(src, dur, tier, fit = 1) {
+  const { bytes } = DISCORD_PLANS[tier] || DISCORD_PLANS.free;
+  const total = Math.min(DISCORD_RATE, (bytes * 0.97 * 8 * fit) / (dur + 0.5));
+  const tight = total < 8e6; // then the sound counts too
+  const audioRate = total < 3e6 ? 96e3 : tight ? 128e3 : 192e3;
+  const maxRate = Math.max(1e5, total - (tight ? audioRate : 320e3));
+  const srcFps = src.fps || 30;
+  for (const { side, fps: top, bpp } of DISCORD_SHAPES) {
+    const k = Math.min(1, side / Math.min(src.width, src.height), DISCORD_MAX_SIDE / Math.max(src.width, src.height));
+    const even = (n) => Math.max(2, 2 * Math.round((n * k) / 2));
+    const [width, height] = [even(src.width), even(src.height)];
+    // An even fraction of the source's frame rate if there is one (119.88 -> 59.94), so motion stays smooth.
+    const part = srcFps / Math.max(1, Math.round(srcFps / top));
+    const fps = srcFps <= top * 1.01 ? srcFps : Math.abs(part - top) < top * 0.01 ? part : top;
+    const got = maxRate / (width * height * fps);
+    if (got < bpp) continue;
+    // Below about 0.09 bits per pixel fast games get visibly blocky, whatever the size.
+    return { tier, bytes, width, height, fps: Math.abs(fps - Math.round(fps)) < 0.01 ? Math.round(fps) : fps, maxRate, audioRate, tight, soft: got < 0.09 && side < 1080 };
+  }
+}
 
 const COPY_EXTS = ['mp4', 'mov', 'm4v', 'mkv', 'webm', 'ts', 'm2ts', 'mts'];
 const EPS = 0.001;
@@ -123,10 +173,11 @@ export function parseProbe(json) {
   };
 }
 
-/** Pick the encoder family to match the source, then the best available vendor. */
-export function pickEncoder(src, available, pref = 'auto') {
+/** Pick the encoder family to match the source (always H.264 for Discord), then the best available vendor. */
+export function pickEncoder(src, available, pref = 'auto', discord = false) {
   let family = src.vcodec === 'hevc' ? 'hevc' : src.vcodec === 'av1' ? 'av1' : 'h264';
   if (family === 'h264' && src.bitDepth > 8) family = 'hevc'; // keep 10-bit / HDR
+  if (discord) family = 'h264';
   const vendors = pref === 'cpu' ? ['cpu'] : ['nvenc', 'amf', 'qsv', 'cpu'];
   const families = family === 'av1' ? ['av1', 'hevc'] : [family];
   for (const fam of families) {
@@ -160,6 +211,33 @@ export function encoderArgs(enc, quality, ext) {
   }
   if (enc.family === 'hevc' && ['mp4', 'mov', 'm4v'].includes(ext)) a.push('-tag:v', 'hvc1');
   return a.map(String);
+}
+
+/** H.264 for Discord: constant quality, with a cap that keeps the file under its limit (see discordTarget). */
+function discordEncoderArgs(enc, target) {
+  const cap = Math.round(target.maxRate);
+  // AMD and Intel can't combine constant quality with a cap: they aim for a bitrate that suits the picture.
+  const aim = Math.round(Math.min(cap * 0.95, 0.17 * target.width * target.height * target.fps));
+  const limit = ['-maxrate', cap, '-bufsize', cap * 2];
+  const q = DISCORD_QUALITY;
+  const a = {
+    nvenc: ['-c:v', enc.name, '-preset', 'p5', '-tune', 'hq', '-multipass', 'fullres', '-rc', 'vbr', '-cq', q.hw, '-b:v', 0, ...limit],
+    amf: ['-c:v', enc.name, '-quality', 'quality', '-rc', 'vbr_peak', '-b:v', aim, ...limit],
+    qsv: ['-c:v', enc.name, '-preset', 'slow', '-b:v', aim, ...limit],
+  }[enc.vendor] || ['-c:v', 'libx264', '-preset', 'medium', '-crf', q.cpu264, ...limit];
+  return a.map(String);
+}
+
+/** The picture for Discord: its size and frame rate, 8-bit 4:2:0, and HDR turned into normal colours. */
+function discordFilter(src, target) {
+  const scale = [];
+  if (target.width !== src.width || target.height !== src.height) scale.push(`w=${target.width}`, `h=${target.height}`, 'flags=lanczos');
+  if (src.hdr) scale.push('out_color_matrix=bt709', 'out_primaries=bt709', 'out_transfer=bt709', 'out_range=tv');
+  return [
+    target.fps < (src.fps || 30) - 0.01 ? `fps=${fmt(target.fps)}:round=up:start_time=0` : '', // (the defaults can drop the first frame)
+    scale.length ? `scale=${scale.join(':')}` : '',
+    'format=yuv420p',
+  ].filter(Boolean).join(',');
 }
 
 /** atempo only accepts 0.5..2 per instance, so chain it for bigger changes. */
@@ -259,13 +337,16 @@ export function snapToKeyframe(keyframes, t) {
  * Work out how an export will be done.
  * edit = { inT, outT, exact, keyframeIn, slow:{enabled,start,end,speed,muteAudio},
  *          sfx:[{path,at,volume}], origVolume, zooms, freezes:[{at, hold}], keepTracks,
- *          tracks:[{track, volume}] }
+ *          tracks:[{track, volume}], discord, discordFit }
  * A freeze holds the frame at source time `at` for `hold` seconds (with silence),
  * then carries on: it adds time to the video.
  * A source with several audio tracks gets one track with all of its sound (see soundTracks),
  * unless keepTracks: then they stay as they are when the sound is copied (sound effects,
  * volume, speed and freezes still need them mixed into one). `tracks` (see heardTracks) picks
  * which tracks make up the sound and sets each one's level; by default, soundTracks at full.
+ * `discord` (a key of DISCORD_PLANS) makes a video that plays in a Discord chat and fits that plan's
+ * limit: always an MP4 with one sound track, starting on the exact frame. It's copied when it's H.264
+ * already and small enough, else re-encoded as discordTarget says (`discordFit` below 1: re-encoded, smaller).
  */
 export function planExport(src, edit) {
   const slowOn =
@@ -280,14 +361,21 @@ export function planExport(src, edit) {
   // A start between keyframes: an edit list keeps it lossless; otherwise "exact" re-encodes.
   // (Keyframe not looked up yet? Assume there may be one: the edit-list path is right either way.)
   const leadIn = edit.keyframeIn == null ? edit.inT > 0.0005 : edit.keyframeIn < edit.inT - 0.0005;
-  const exactNeedsEncode = !!edit.exact && leadIn && !canExactCopy(src);
-  const copyVideo = !slowOn && !exactNeedsEncode && zoomsIn.length === 0 && freezes.length === 0 && src.hasVideo;
-  const editList = copyVideo && leadIn && canExactCopy(src);
+  const discord = !!edit.discord;
+  const discordFit = edit.discordFit ?? 1;
+  const exactCopy = discord || canExactCopy(src); // an H.264 picture always fits in an MP4
+  const exactNeedsEncode = !!edit.exact && leadIn && !exactCopy;
+  const discordNeedsEncode = discord && !(src.vcodec === 'h264' && /^yuvj?420p$/.test(src.pixfmt || '') && !src.hdr && discordFit >= 1
+    && src.bitrate <= DISCORD_COPY_RATE
+    && (src.bitrate / 8) * (edit.outT - (edit.keyframeIn ?? edit.inT)) <= (DISCORD_PLANS[edit.discord] || DISCORD_PLANS.free).bytes);
+  const copyVideo = !slowOn && !exactNeedsEncode && !discordNeedsEncode && zoomsIn.length === 0 && freezes.length === 0 && src.hasVideo;
+  const editList = copyVideo && leadIn && exactCopy;
   const reasons = [];
   if (slowOn) reasons.push(edit.slow.speed < 1 ? 'slow motion' : 'speed-up');
   if (zoomsIn.length) reasons.push('zoom');
   if (freezes.length) reasons.push('freeze frame');
   if (exactNeedsEncode) reasons.push('frame-exact start');
+  if (discordNeedsEncode) reasons.push('Discord');
 
   const start = copyVideo && !editList ? Math.min(edit.keyframeIn ?? edit.inT, edit.inT) : edit.inT;
   const dur = Math.max(0, edit.outT - start);
@@ -317,6 +405,8 @@ export function planExport(src, edit) {
   const segLen = (s) => (s.hold ? s.hold : (s.to - s.from) / s.speed);
   const outDuration = segments.reduce((acc, s) => acc + segLen(s), 0);
 
+  const target = discord && !copyVideo ? discordTarget(src, outDuration, edit.discord, discordFit) : null;
+
   // Map a source timestamp to output time (a freeze at t pushes everything after t later).
   const mapTime = (t) => {
     const rel = t - start;
@@ -340,10 +430,11 @@ export function planExport(src, edit) {
   const tracks = heard.map((h) => h.track);
   const trackVolumes = heard.map((h) => h.volume);
   const trackLevels = trackVolumes.some((v) => Math.abs(v - 1) > 1e-6);
-  const oneTrack = src.audioCount > 1 && !edit.keepTracks;
+  const oneTrack = src.audioCount > 1 && (!edit.keepTracks || discord);
+  const audioToAac = discord && tracks.length > 0 && (!!target?.tight || tracks.some((t) => (src.audioCodecs || [])[t] !== 'aac'));
   const audioProcessed =
     sfx.length > 0 || Math.abs(origVolume - 1) > 1e-6 || ((slowOn || freezes.length > 0) && src.audioCount > 0) ||
-    (oneTrack && tracks.length > 1) || trackLevels;
+    (oneTrack && tracks.length > 1) || trackLevels || audioToAac;
   // The source audio tracks that become the export's one sound track (copied when it's a single
   // track and nothing changes its sound, like a "Mix" track); null: every track copied as it is.
   const audioTracks = src.audioCount === 0 ? [] : !audioProcessed && !oneTrack ? null : tracks;
@@ -358,6 +449,8 @@ export function planExport(src, edit) {
   } else {
     ext = ext === 'mkv' ? 'mkv' : ext === 'mov' ? 'mov' : 'mp4';
   }
+
+  if (discord) ext = 'mp4';
 
   // Only mixing the tracks: nothing else changes the sound.
   const onlyMixing = mixesTracks && !trackLevels && sfx.length === 0 && Math.abs(origVolume - 1) <= 1e-6 && !slowOn && freezes.length === 0;
@@ -389,6 +482,7 @@ export function planExport(src, edit) {
     snapDelta: copyVideo ? edit.inT - start : 0,
     // Lossless, but starting on the exact frame (the keyframe lead-in is hidden by an edit list).
     editList,
+    discord, discordTarget: target,
     // How far past the keyframe to put -ss so ffmpeg lands exactly on it.
     seekPad: copyVideo && !editList ? (src.seekToPts ? 0.001 : 0.135) : 0,
     // Where stream copy stops reading. When the out-point is the next part's
@@ -468,6 +562,11 @@ function audioGraph(src, plan, audioInput, sfxInputBase) {
     label = 'aout';
   }
 
+  // Nothing to change but the format (see audioToAac): through the graph too, so it gets encoded.
+  if (!g.length && plan.discord) {
+    g.push(`[${label}]anull[aout]`);
+    label = 'aout';
+  }
   if (!g.length) return null;
   return { graph: g, label };
 }
@@ -544,6 +643,10 @@ export function buildExportArgs(src, plan, opts) {
     graph.push(`${plan.segments.map((_, i) => `[vs${i}]`).join('')}concat=n=${n}:v=1:a=0[vout]`);
     vMap = '[vout]';
   }
+  if (plan.mode === 'reencode' && plan.discord) {
+    graph.push(`${vMap === '0:V:0' ? '[0:V:0]' : vMap}${discordFilter(src, plan.discordTarget)}[vdiscord]`);
+    vMap = '[vdiscord]';
+  }
 
   let aMap = null;
   if (plan.audioProcessed) {
@@ -562,14 +665,14 @@ export function buildExportArgs(src, plan, opts) {
   else if (src.audioCount > 0) args.push('-map', '0:a?');
 
   if (plan.mode === 'reencode') {
-    args.push(...encoderArgs(encoder, quality, plan.ext));
+    args.push(...(plan.discord ? discordEncoderArgs(encoder, plan.discordTarget) : encoderArgs(encoder, quality, plan.ext)));
     if (plan.segmented) args.push('-fps_mode', 'vfr');
   } else {
     args.push('-c:v', 'copy');
   }
 
   if (aMap || (plan.mode === 'reencode' && src.audioCount > 0 && plan.audioProcessed)) {
-    args.push('-c:a', 'aac', '-b:a', '320k');
+    args.push('-c:a', 'aac', '-b:a', plan.discord ? String(plan.discordTarget?.audioRate ?? 192000) : '320k');
   } else if (src.audioCount > 0) {
     args.push('-c:a', 'copy');
   }

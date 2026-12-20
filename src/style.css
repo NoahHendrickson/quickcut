@@ -906,7 +906,6 @@ table.keys td:first-child { width: 44%; white-space: nowrap; color: var(--text);
 #w-time { justify-items: end; }
 #w-total { justify-items: start; }
 #w-save-split > #w-save-opts { min-width: 0; }
-#w-save-split.single > #w-trim-save { border-radius: var(--radius); }
 /* Tooltips: a rounded pill with a sturdy tail that flares into it (concave curves) */
 #w-hover.tip, #w-bubble.tip, #tl-hover.tip, #tl-bubble.tip {
   --tail: 0px;

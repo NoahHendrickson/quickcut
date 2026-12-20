@@ -122,6 +122,7 @@ export async function startApp({ src = process.argv[2] || path.join(here, '../sr
       fs.renameSync(temp, target);
       return target;
     },
+    stat_videos: ({ paths }) => paths.filter((p) => fs.existsSync(p)).map((p) => { const m = fs.statSync(p); return { path: p, name: path.basename(p), size: m.size, modified: m.mtimeMs }; }),
     classify: ({ paths }) => [paths.filter((p) => /\.(mp4|mkv|mov)$/i.test(p)), paths.filter((p) => /\.(mp3|wav)$/i.test(p))],
     pick_sounds: () => ['/tmp/qc-test/boom.wav', '/tmp/qc-test/whoosh.mp3'],
     cancel_ffmpeg: () => { if (job) { job.cancelled = true; job.proc.kill(); } return null; },

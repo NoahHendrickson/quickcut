@@ -8,6 +8,7 @@ import {
   parseProbe, planExport, buildExportArgs, pickEncoder, snapToKeyframe, atempoChain,
   evenSplitPoints, nearestKeyframe, partsFromPoints, zoomAt, parseDuration, fixedSplitPoints, canExactCopy,
   buildProxyArgs, ENCODER_CANDIDATES, parseTime, formatTime, soundTracks, heardTracks, mixTrack, separateTracks,
+  discordTarget, DISCORD_PLANS,
 } from '../src/ffargs.js';
 
 const dir = process.argv[2] || '/tmp/qc-test';
@@ -79,7 +80,7 @@ const available = ['libx264', 'libx265'];
 const run = (name, file, edit, expect = {}) => {
   const { info } = probe(path.join(dir, file));
   const plan = planExport(info, edit);
-  const enc = pickEncoder(info, available, 'auto');
+  const enc = pickEncoder(info, available, 'auto', !!plan.discord);
   const outPath = path.join(out, `${name}.${plan.ext}`);
   const args = buildExportArgs(info, plan, { inputPath: path.join(dir, file), outputPath: outPath, encoder: enc, quality: 'high' });
   const t0 = Date.now();
@@ -643,6 +644,74 @@ check('zoomAt: halfway up the ramp is 1.5x', Math.abs(zoomAt([zoom2x], 3.3).scal
     const t = micSync(rz.outPath);
     check('tracks2 + zoom: re-encoded, one mixed track in sync', rz.plan.mode === 'reencode' && rz.res.info.audioCount === 1 && t.mic !== null && Math.abs(t.mic - t.flash) <= 0.017,
       `flash=${t.flash} mic=${t.mic}`);
+  }
+}
+
+// For Discord: always an H.264 8-bit MP4 with at most one AAC track that fits the plan's limit, copied when it's H.264 already.
+{
+  const discordOk = (r) => {
+    const v = r.res.raw.streams.find((x) => x.codec_type === 'video');
+    const a = r.res.raw.streams.filter((x) => x.codec_type === 'audio');
+    return r.outPath.endsWith('.mp4') && v.codec_name === 'h264' && v.pix_fmt === 'yuv420p' && a.length === Math.min(1, r.info.audioCount) && a.every((x) => x.codec_name === 'aac');
+  };
+  const about = (r) => `${r.plan.mode} ${r.res.info.vcodec} ${r.res.info.pixfmt} ${r.res.info.audioCodecs} ${streamDur(r.res.raw, 'video').toFixed(2)}s`;
+  const save = (name, file, edit, mode) => {
+    const f = path.join(dir, file);
+    const keyframeIn = snapToKeyframe(keyframesNear(f, edit.inT, probe(f).info.start), edit.inT);
+    const r = run(`discord-${name}`, file, { sfx: [], origVolume: 1, discord: 'nitro', keyframeIn, ...edit });
+    if (r) check(`discord: ${file} -> H.264 MP4 that plays in the chat (${mode})`, discordOk(r) && r.plan.mode === mode && near(streamDur(r.res.raw, 'video'), edit.outT - edit.inT, 0.2), about(r));
+    return r;
+  };
+  save('h264', 'src.mp4', { inT: 5.3, outT: 12 }, 'copy');
+  save('av1', 'av1.mp4', { inT: 1.3, outT: 4 }, 'reencode');
+  const multi = save('hevc10', 'multi.mp4', { inT: 3, outT: 6, keepTracks: true }, 'reencode');
+  if (multi) check('discord: keeps the size, 120 fps becomes 60', multi.res.info.width === 1280 && multi.res.info.height === 720 && near(multi.res.info.fps, 60, 0.5), `${multi.res.info.width}x${multi.res.info.height} ${multi.res.info.fps}`);
+  const mkv = save('mkv', 'mixclip.mkv', { inT: 2.5, outT: 6, keepTracks: true }, 'copy');
+  if (mkv) check('discord: the Mix track alone, even when tracks are kept separate elsewhere', mkv.plan.mixTrackOnly);
+  for (const [name, inT] of [['flac', 2], ['flac-exact', 3.5]]) {
+    const r = save(name, 'h264flac.mkv', { inT, outT: 7 }, 'copy-video');
+    if (r) check(`discord: h264flac.mkv from ${inT}s starts on that frame`, firstFrameIs(r.outPath, 'h264flac.mkv', inT));
+  }
+  save('noaudio', 'noaudio.mkv', { inT: 1.5, outT: 5 }, probe(path.join(dir, 'noaudio.mkv')).info.pixfmt === 'yuv420p' ? 'copy' : 'reencode');
+  const hdr = save('hdr', 'hdr.mp4', { inT: 0, outT: 2 }, 'reencode');
+  if (hdr) {
+    const [r, g, b] = execFileSync('ffmpeg', ['-v', 'error', '-i', hdr.outPath, '-frames:v', '1', '-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+    check('discord: HDR red is still a strong red', !hdr.res.info.hdr && r > 200 && g < 60 && b < 60, `rgb ${r},${g},${b}`);
+  }
+  // A whole clip on the free plan: smaller, and really under the limit (noise is as hard as it gets to encode)
+  const noisy = path.join(dir, 'noise.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=1920x1080:r=60,noise=alls=60:allf=t', '-f', 'lavfi', '-i', 'sine=f=440:r=48000', '-t', '12',
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', noisy]);
+  const free = save('free', 'noise.mp4', { inT: 0, outT: 12, discord: 'free' }, 'reencode');
+  if (free) check('discord: 12 s of noise on the free plan is under 20 MB, and uses most of it', free.res.info.size < 20e6 && free.res.info.size > 16e6, `${(free.res.info.size / 1e6).toFixed(1)} MB ${free.res.info.width}x${free.res.info.height}`);
+
+  // 144 fps with a frame missing, to 60, from just before a frame (a white one): still starts on that frame
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', "color=black:s=640x360:r=144:d=2,drawbox=t=fill:color=white:enable='eq(n,72)',select='not(eq(n,10))'", '-fps_mode', 'vfr', '-c:v', 'libx265', '-x265-params', 'log-level=error', path.join(dir, 'fps144.mp4')]);
+  const r144 = save('fps144', 'fps144.mp4', { inT: 0.498, outT: 2 }, 'reencode');
+  if (r144) check('discord: 144 fps to 60 keeps the first frame', firstFrameIs(r144.outPath, 'fps144.mp4', 0.498) && Number(r144.res.raw.streams[0].start_time) === 0 && near(r144.res.info.fps, 60, 0.1), String(r144.res.info.fps));
+
+  // What each plan and length gets
+  const big = { vcodec: 'h264', bitDepth: 8, pixfmt: 'yuv420p', width: 2560, height: 1440, fps: 120, hasVideo: true, ext: 'mp4', audioCount: 0, bitrate: 50e6 };
+  const shape = (dur, tier, src = big) => { const t = discordTarget(src, dur, tier); return `${t.width}x${t.height}@${t.fps}`; };
+  check('discord: 10 s and 2 min both stay 1440p 60 with Nitro', shape(10, 'nitro') === '2560x1440@60' && shape(120, 'nitro') === '2560x1440@60');
+  check('discord: a longer clip on the free plan gets a smaller picture', [5, 10, 30, 60, 120].map((d) => shape(d, 'free')).join(' ') === '2560x1440@60 1920x1080@60 1280x720@60 1280x720@30 960x540@30', [5, 10, 30, 60, 120].map((d) => shape(d, 'free')).join(' '));
+  check('discord: never made bigger or faster than it is', shape(10, 'nitro', { ...big, width: 1280, height: 720, fps: 30 }) === '1280x720@30');
+  check('discord: portrait, ultrawide, 4K, 119.88 fps', shape(10, 'nitro', { ...big, width: 1440, height: 2560 }) === '1440x2560@60' && shape(10, 'nitro', { ...big, width: 5120 }) === '4096x1152@60'
+    && shape(10, 'nitro', { ...big, width: 3840, height: 2160 }) === '2560x1440@60' && near(discordTarget({ ...big, fps: 120000 / 1001 }, 10, 'nitro').fps, 59.94, 0.001));
+  check('discord: every plan and length fits its limit', Object.entries(DISCORD_PLANS).every(([tier, { bytes }]) => [1, 10, 60, 120, 600].every((d) => {
+    const t = discordTarget(big, d, tier);
+    return ((t.maxRate + (t.tight ? t.audioRate : 320e3)) * d) / 8 <= bytes;
+  })));
+  const at = (outT, tier, src = big, more = {}) => planExport(src, { inT: 0, outT, keyframeIn: 0, sfx: [], discord: tier, ...more });
+  check('discord: H.264 is copied only while it fits the plan, and streams', at(60, 'nitro').mode === 'copy' && at(600, 'nitro').mode === 'reencode' && at(2, 'free').mode === 'copy' && at(10, 'free').mode === 'reencode'
+    && at(10, 'nitro', { ...big, bitrate: 200e6 }).mode === 'reencode' && at(10, 'free', { ...big, bitrate: 15.7e6 }).mode === 'copy' && at(10, 'nitro', { ...big, hdr: true }).mode === 'reencode');
+  check('discord: a file that came out too big is made again, smaller', at(60, 'nitro', big, { discordFit: 0.999 }).mode === 'reencode' && at(60, 'free', big, { discordFit: 0.8 }).discordTarget.maxRate < at(60, 'free').discordTarget.maxRate);
+  check('discord off: nothing changes for AV1', planExport({ ...big, vcodec: 'av1' }, { inT: 0, outT: 5, keyframeIn: 0, sfx: [] }).mode === 'copy');
+  const av1 = { ...big, vcodec: 'av1' };
+  for (const vendor of ['nvenc', 'amf', 'qsv', 'cpu']) {
+    const encoder = pickEncoder(av1, vendor === 'cpu' ? ['libx264'] : [`h264_${vendor}`, `av1_${vendor}`], 'auto', true);
+    const args = buildExportArgs(av1, at(30, 'nitro', av1), { inputPath: 'in.mp4', outputPath: 'out.mp4', encoder }).join(' ');
+    check(`discord on ${vendor}: H.264 with a bitrate cap, at 60 fps`, encoder.family === 'h264' && encoder.vendor === vendor && args.includes('-maxrate 39680000') && args.includes('fps=60:round=up:start_time=0,format=yuv420p'));
   }
 }
 

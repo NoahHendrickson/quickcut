@@ -2,7 +2,7 @@ import {
   parseProbe, planExport, buildExportArgs, buildProxyArgs, pickEncoder, snapToKeyframe,
   ENCODER_CANDIDATES, ENCODERS, VENDOR_LABEL, formatTime, parseTime,
   evenSplitPoints, nearestKeyframe, partsFromPoints, zoomAt, zoomRamp, parseDuration, fixedSplitPoints, canExactCopy, soundTracks,
-  heardTracks, mixTrack, separateTracks,
+  heardTracks, mixTrack, separateTracks, DISCORD_PLANS,
 } from './ffargs.js';
 
 const T = window.__TAURI__;
@@ -30,7 +30,8 @@ const describeSpeed = (v) =>
 // ---------------------------------------------------------------------------
 const settings = Object.assign(
   // keepTracks: exports keep a video's audio tracks as they are, instead of mixing them into one.
-  { quality: 'high', encoder: 'auto', outDir: '', suffix: '_edit', previewVolume: 1, lastDir: '', keepTracks: false },
+  // discord: quick trims are saved to play in a Discord chat, for this plan (a key of DISCORD_PLANS; '' = not).
+  { quality: 'high', encoder: 'auto', outDir: '', suffix: '_edit', previewVolume: 1, lastDir: '', keepTracks: false, discord: '' },
   JSON.parse(localStorage.getItem('qc.settings') || '{}'),
 );
 const saveSettings = () => localStorage.setItem('qc.settings', JSON.stringify(settings));
@@ -1726,7 +1727,7 @@ async function doExport() {
  * is open by now); if a GPU encoder fails, retry once on the CPU.
  */
 async function runExport(src, plan, outputPath) {
-  let encoder = pickEncoder(src.info, S.encoders, settings.encoder);
+  let encoder = pickEncoder(src.info, S.encoders, settings.encoder, !!plan.discord);
   const run = async (enc) => {
     if (cancelRequested) throw 'cancelled';
     await invoke('run_ffmpeg', {
@@ -1740,7 +1741,7 @@ async function runExport(src, plan, outputPath) {
   } catch (e) {
     if (String(e) === 'cancelled' || plan.mode !== 'reencode' || encoder.vendor === 'cpu') throw e;
     $('#export-status').textContent = 'Graphics card encoder failed, retrying on the processor…';
-    encoder = pickEncoder(src.info, S.encoders.filter((n) => n.startsWith('lib')), 'cpu');
+    encoder = pickEncoder(src.info, S.encoders.filter((n) => n.startsWith('lib')), 'cpu', !!plan.discord);
     await run(encoder);
   }
 }
@@ -2573,25 +2574,22 @@ function renderQuickTrim() {
   scrub.style.setProperty('--sb', S.outT / d);
   // Lossless cuts start on a keyframe: the start knob's tooltip and Save ▾ say where.
   const plan = planExport(S.info, { ...quickEdit(), exact: false });
-  q.lead = !q.exact && S.keyframeFor === S.inT && plan.snapDelta > 0.0005 ? plan.snapDelta : 0;
+  q.lead = !q.exact && !settings.discord && S.keyframeFor === S.inT && plan.snapDelta > 0.0005 ? plan.snapDelta : 0;
   // The labels either side of the bar show the trim's start and end.
   $('#w-time').textContent = fmtLabel(S.inT);
   $('#w-total').textContent = fmtLabel(S.outT);
   $('#w-time').title = 'Start of the trim';
   $('#w-total').title = `End of the trim · ${fmt(S.outT - S.inT)} long`;
   const exactCopy = canExactCopy(S.info);
-  const tracks = tracksNote(planExport(S.info, quickEdit()), 'Save ▾');
-  $('#w-trim-save').title = `Save these ${fmt(S.outT - S.inT)} as a new video, ${exactCopy ? 'lossless, starting on the exact frame' : q.exact ? 'starting on the exact frame (re-encodes)' : q.lead ? `lossless (starts ${q.lead.toFixed(2)}s earlier, at a keyframe)` : 'lossless'}. ${tracks ? `${tracks} ` : ''}Your original stays untouched (Enter)`;
-  // Only files that can't start on an exact frame losslessly, or that have several audio tracks, have a choice to make.
-  const choice = !exactCopy || S.info.audioCount > 1;
-  $('#w-save-opts').hidden = !choice;
-  $('#w-save-split').classList.toggle('single', !choice);
+  const chosen = planExport(S.info, quickEdit());
+  const tracks = settings.discord ? '' : tracksNote(chosen, 'Save ▾');
+  $('#w-trim-save').title = `Save these ${fmt(S.outT - S.inT)} as a new video, ${settings.discord ? `an MP4 that plays in Discord, under ${DISCORD_PLANS[settings.discord].size} (${discordResult(settings.discord)})` : exactCopy ? 'lossless, starting on the exact frame' : q.exact ? 'starting on the exact frame (re-encodes)' : q.lead ? `lossless (starts ${q.lead.toFixed(2)}s earlier, at a keyframe)` : 'lossless'}. ${tracks ? `${tracks} ` : ''}Your original stays untouched (Enter)`;
   $('#w-save-opts').disabled = !!S.busy;
   if (nudgeTip || hoverHandle) knobTip(); // e.g. the keyframe just arrived
   $('#w-quick-edit').hidden = !!q.saved;
   $('#w-quick-done').hidden = !q.saved;
   if (q.saved) $('#w-saved-name').textContent = `Saved ${basename(q.saved)}`;
-  if (!S.busy) $('#w-trim-save').innerHTML = '<span>Save<span class="wide"> trim</span></span>';
+  if (!S.busy) $('#w-trim-save').innerHTML = `<span>Save<span class="wide"> ${settings.discord ? 'for Discord' : 'trim'}</span></span>`;
   for (const { btn, which, by } of NUDGES) {
     const stuck = nudged(which, by) == null;
     btn.ariaDisabled = String(stuck);
@@ -2599,14 +2597,28 @@ function renderQuickTrim() {
   }
   $('#w-trim-save').disabled = $('#w-trim-cancel').disabled = !!S.busy;
 }
-/** Quick trim = a plain lossless trim, without any Edit-mode effects. */
+/** Quick trim = a plain lossless trim (or one for Discord), without any Edit-mode effects. */
 function quickEdit() {
   return {
     inT: S.inT, outT: S.outT, exact: !!(S.quick && S.quick.exact),
     keyframeIn: S.keyframeFor === S.inT ? S.keyframeIn : S.inT,
     slow: { enabled: false, start: 0, end: 0, speed: 1 }, sfx: [], zooms: [], origVolume: 1,
-    keepTracks: !!settings.keepTracks,
+    keepTracks: !!settings.keepTracks, discord: settings.discord,
   };
+}
+/** What saving this trim for a Discord plan makes of it: "1440p, 60 fps", "lossless"... */
+function discordResult(tier) {
+  const plan = planExport(S.info, { ...quickEdit(), discord: tier });
+  const t = plan.discordTarget;
+  if (!t) return 'lossless';
+  return `${Math.min(t.width, t.height)}p, ${Math.round(t.fps)} fps${t.soft ? ', soft' : ''}`;
+}
+/** Choose how quick trims are saved: for a Discord plan, or ('') in their original quality (with an exact start or not). */
+function setQuickSave(discord, exact = S.quick.exact) {
+  S.quick.exact = exact;
+  settings.discord = discord;
+  saveSettings();
+  renderQuickTrim();
 }
 async function quickSave() {
   if (!S.quick || S.busy || !S.path) return;
@@ -2621,12 +2633,27 @@ async function quickSave() {
   try {
     const edit = quickEdit();
     edit.keyframeIn = await ensureKeyframe(); // decides lossless-exact vs keyframe vs re-encode
-    const plan = planExport(src.info, edit);
+    let plan = planExport(src.info, edit);
     if (plan.mode === 'reencode' && S.encodersReady) await S.encodersReady;
-    outputPath = await invoke('output_path', { src: src.path, ext: plan.ext, name: defaultSaveName(), dir: settings.outDir || null });
+    outputPath = await invoke('output_path', { src: src.path, ext: plan.ext, name: edit.discord ? `${stemOf(src.path)}_discord` : defaultSaveName(), dir: settings.outDir || null });
     await runExport(src, plan, outputPath);
+    let note = '';
+    if (edit.discord) {
+      // Encoders can overshoot: a file over the plan's limit is made again, a bit smaller.
+      const { bytes, size: limit } = DISCORD_PLANS[edit.discord];
+      const sizeNow = async () => (await invoke('stat_videos', { paths: [outputPath] }))[0]?.size ?? 0;
+      let size = await sizeNow();
+      for (let tries = 0; size > bytes && tries < 3; tries++) {
+        edit.discordFit = (edit.discordFit ?? 1) * (plan.mode === 'reencode' ? (bytes / size) * 0.96 : 0.999);
+        plan = planExport(src.info, edit);
+        if (S.encodersReady) await S.encodersReady;
+        await runExport(src, plan, outputPath);
+        size = await sizeNow();
+      }
+      note = ` · ${fmtSize(size)}${size > bytes ? `, over Discord's ${limit}: try a shorter trim` : ''}`;
+    }
     if (S.quick) S.quick.saved = outputPath;
-    toast(`Saved ${basename(outputPath)}`, 3500);
+    toast(`Saved ${basename(outputPath)}${note}`, 3500);
   } catch (e) {
     if (outputPath) invoke('remove_file', { path: outputPath });
     if (String(e) !== 'cancelled') toast(`Couldn't save the trim: ${String(e).slice(0, 160)}`, 6000);
@@ -2647,21 +2674,29 @@ for (const [sel, which] of [['#w-h-in', 'in'], ['#w-h-out', 'out']]) {
   $(sel).addEventListener('pointerenter', () => { hoverHandle = which; knobTip(); });
   $(sel).addEventListener('pointerleave', () => { hoverHandle = null; knobTip(); });
 }
-// Save ▾: lossless (instant, starts on a keyframe) or frame-exact (re-encodes)
+// Save ▾: original quality (for files that can't start on any frame losslessly: from a keyframe,
+// or re-encoded from the exact frame), or for Discord
 $('#w-save-opts').addEventListener('click', (e) => {
   const q = S.quick;
   if (!q || q.saved || S.busy) return;
-  const items = [];
-  if (!canExactCopy(S.info)) {
+  const items = [{ title: 'Save the trim' }];
+  if (canExactCopy(S.info)) {
+    items.push({ label: 'Original quality', hint: 'lossless', on: !settings.discord, run: () => setQuickSave('') });
+  } else {
     items.push(
-      { title: 'Save the trim' },
-      { label: 'Lossless', hint: q.lead ? `starts ${q.lead.toFixed(2)}s early, on a keyframe` : 'original quality, instant', on: !q.exact, run: () => { q.exact = false; renderQuickTrim(); } },
-      { label: 'Frame-exact start', hint: 're-encodes, visually lossless', on: !!q.exact, run: () => { q.exact = true; renderQuickTrim(); } },
+      { label: 'Lossless', hint: q.lead ? `starts ${q.lead.toFixed(2)}s early, on a keyframe` : 'original quality, instant', on: !settings.discord && !q.exact, run: () => setQuickSave('', false) },
+      { label: 'Frame-exact start', hint: 're-encodes, visually lossless', on: !settings.discord && !!q.exact, run: () => setQuickSave('', true) },
     );
   }
-  if (S.info.audioCount > 1) {
-    if (items.length) items.push('-');
+  items.push('-', { title: 'For Discord, at the best quality that fits' });
+  for (const [tier, { label, size }] of Object.entries(DISCORD_PLANS)) {
+    const on = settings.discord === tier; // (a chosen item shows a check mark in place of its hint)
+    items.push({ label: `${label} (${size})${on ? ` · ${discordResult(tier)}` : ''}`, hint: discordResult(tier), on, run: () => setQuickSave(tier) });
+  }
+  // For Discord the tracks are always mixed: it only plays the first.
+  if (S.info.audioCount > 1 && !settings.discord) {
     items.push(
+      '-',
       { title: `Its ${S.info.audioCount} audio tracks` },
       { label: 'Mix into one', hint: 'every player plays them', on: !settings.keepTracks, run: () => setKeepTracks(false) },
       { label: 'Keep audio tracks separate', on: !!settings.keepTracks, run: () => setKeepTracks(true) },
