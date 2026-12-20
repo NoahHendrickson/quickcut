@@ -18,7 +18,7 @@ for (const w of [960, 1100, 1200, 1320, 1440, 1600, 1920]) {
   }));
   const seek = await seekWidth();
   await page.keyboard.press('t'); const trimming = [await seekWidth()];
-  await page.evaluate(() => { document.querySelector('#w-save-opts').hidden = false; document.querySelector('#w-save-split').classList.remove('single'); }); trimming.push(await seekWidth()); // MKV and WebM
+  await page.evaluate(() => { document.querySelector('#w-trim-save .wide').textContent = ' for Discord'; }); trimming.push(await seekWidth()); // its longest label
   await page.evaluate(() => { document.querySelector('#w-trim-save').disabled = true; document.querySelector('#w-trim-save').textContent = 'Saving… 100%'; }); trimming.push(await seekWidth());
   await page.keyboard.press('Escape');
   check(`${w}px window: the seek bar is as long in a trim, and while saving it`, trimming.every((x) => x === seek), `${seek} | ${trimming}`);
@@ -48,8 +48,8 @@ const fits = async (name, min) => {
 await fits('times', 200);
 await page.click('#w-time'); await fits('frame numbers', 120); await page.click('#w-time');
 await page.keyboard.press('t'); await fits('quick trim', 200);
-await page.evaluate(() => { document.querySelector('#w-save-opts').hidden = false; document.querySelector('#w-save-split').classList.remove('single'); }); await fits('quick trim of an MKV', 200);
-// Its widest state: saving, with the arrow that MKV and WebM trims get
+await page.evaluate(() => { document.querySelector('#w-trim-save .wide').textContent = ' for Discord'; }); await fits('quick trim for Discord', 200);
+// Its widest state: saving
 await page.evaluate(() => { document.querySelector('#w-trim-save').disabled = true; document.querySelector('#w-trim-save').textContent = 'Saving… 100%'; });
 await fits('saving a trim', 200); await page.keyboard.press('Escape');
 await page.setViewportSize({ width: 1320, height: 840 }); await page.mouse.move(600, 300); await page.waitForTimeout(150);
