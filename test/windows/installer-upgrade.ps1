@@ -22,15 +22,24 @@ function Run($exe, $arguments) {
   if ($p.ExitCode -ne 0) { throw "$exe $arguments exited with $($p.ExitCode)" }
 }
 function Test-Profile($exe, $mode) {
-  $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
-  try { $app = Start-Process $exe -PassThru }
-  finally { Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS }
+  # WebView2 150+ ignores browser arguments from the environment on elevated
+  # runners. Use only this executable's machine policy during the storage test.
+  $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+  $name = Split-Path $exe -Leaf
+  if (!(Test-Path $policy)) { New-Item $policy -Force | Out-Null }
+  $app = $null
+  New-ItemProperty $policy -Name $name -PropertyType String -Value '--remote-debugging-port=9222' | Out-Null
   try {
+    $app = Start-Process $exe -PassThru
     node "$PSScriptRoot/profile.mjs" $mode 9222
-    if ($LASTEXITCODE) { throw "WebView storage check failed ($mode)" }
+    if ($LASTEXITCODE) {
+      $app.Refresh()
+      throw "WebView storage check failed ($mode, $name, exited=$($app.HasExited), window=$($app.MainWindowTitle))"
+    }
   } finally {
-    $app.Refresh()
-    if (!$app.HasExited) {
+    Remove-ItemProperty $policy -Name $name
+    if ($app -and !$app.HasExited) {
+      $app.Refresh()
       $null = $app.CloseMainWindow()
       if (!$app.WaitForExit(10000)) { $app.Kill() }
     }
