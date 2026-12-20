@@ -6,16 +6,37 @@ import { chromium } from 'playwright-core';
 
 const [mode, port] = process.argv.slice(2);
 const endpoint = `http://127.0.0.1:${port}`;
-const deadline = Date.now() + 30000;
-while (Date.now() < deadline) {
-  const pages = await fetch(endpoint + '/json/list').then((r) => r.json()).catch(() => []);
-  if (pages.some((p) => p.url.includes('tauri.localhost'))) break;
-  await delay(250);
+async function connect() {
+  const deadline = Date.now() + 30000;
+  while (Date.now() < deadline) {
+    const version = await fetch(endpoint + '/json/version').then((r) => r.json()).catch(() => null);
+    if (version?.webSocketDebuggerUrl) {
+      return chromium.connectOverCDP(endpoint, { timeout: 10000 });
+    }
+    await delay(250);
+  }
+  throw new Error(`WebView2 did not start its debugging endpoint for ${mode}`);
 }
-const browser = await chromium.connectOverCDP(endpoint, { timeout: 10000 });
+
+// WebView2 can advertise the target before Playwright sees its first navigation.
+async function appPage(browser) {
+  const deadline = Date.now() + 30000;
+  while (Date.now() < deadline) {
+    const pages = browser.contexts().flatMap((context) => context.pages());
+    const page = pages.find((p) => /^https?:\/\/tauri\.localhost\//.test(p.url()));
+    if (page) {
+      await page.waitForLoadState();
+      return page;
+    }
+    await delay(100);
+  }
+  const urls = browser.contexts().flatMap((context) => context.pages().map((p) => p.url()));
+  throw new Error(`No Tauri page for ${mode}. WebView2 pages: ${JSON.stringify(urls)}`);
+}
+
+const browser = await connect();
 try {
-  const page = browser.contexts()[0].pages().find((p) => p.url().includes('tauri.localhost'));
-  await page.waitForLoadState();
+  const page = await appPage(browser);
   if (mode === 'seed') {
     await page.evaluate(() => {
       localStorage.setItem('qc.settings', JSON.stringify({ suffix: '_before_upgrade' }));
