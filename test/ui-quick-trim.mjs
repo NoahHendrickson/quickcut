@@ -42,7 +42,7 @@ await page.waitForTimeout(200);
 await log('quick trim open');
 {
   const { centres: [line, knob, ...row], barH } = await st();
-  check('the line and its knobs are level, and so are the labels and the buttons below', line === knob && row.every((y) => y === row[0]) && line < row[0] && barH === 92, JSON.stringify({ line, knob, row, barH }));
+  check('the line and its knobs are level, and so are the labels and the buttons below', line === knob && row.every((y) => y === row[0]) && line < row[0] && barH === 96, JSON.stringify({ line, knob, row, barH }));
 }
 await dragTo('#w-h-in', 0.27, '63-quick-trim-drag');
 await log('dragged start');

@@ -36,7 +36,7 @@ for (const width of [960, 1320, 1920]) {
   for (const x of [0, 5, 12, 25, 40, width / 2, width - 40, width - 25, width - 12, width - 5, width - 1]) {
     await page.mouse.move(x, y); await page.waitForTimeout(40);
     const t = await tip('#w-hover', '#w-head');
-    seen[x] = points(t, Math.min(Math.max(x, 4.5), width - 4.5)) || JSON.stringify(t);
+    seen[x] = points(t, Math.min(Math.max(x, 8.5), width - 8.5)) || JSON.stringify(t);
   }
   check(`${width}px: the hover tooltip points at the cursor all the way to both edges`, Object.values(seen).every((v) => v === true), JSON.stringify(seen));
   const ends = [];
@@ -44,11 +44,14 @@ for (const width of [960, 1320, 1920]) {
     await page.mouse.move(width / 2, y); await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(400);
     const knob = await page.evaluate(() => { const r = document.querySelector('#w-head i').getBoundingClientRect(); return [r.left, r.right, r.width]; });
     await page.mouse.up(); await page.waitForTimeout(200);
-    ends.push({ at: await time(), ok: Math.abs((await time()) - want) < 0.1, whole: knob[0] >= -0.1 && knob[1] <= width + 0.1 && knob[2] === 18 });
+    ends.push({ at: await time(), ok: Math.abs((await time()) - want) < 0.1, whole: knob[0] >= -0.5 && knob[1] <= width + 0.5 && knob[2] === 18 });
   }
   check(`${width}px: a press on the window's first and last pixel seeks to the start and the end, knob in full view`, ends.every((e) => e.ok && e.whole), JSON.stringify(ends));
+  check(`${width}px: at 0:00 nothing is filled in before the knob`, (await page.evaluate(() => document.querySelector('#w-progress').getBoundingClientRect().width)) === 0);
   // A trim of the whole clip has a knob at each edge: hover them, then drag them by the window's outermost pixels
   await page.keyboard.press('t'); await page.waitForTimeout(200);
+  const inset = await page.evaluate(() => { const f = document.querySelector('#w-sel').getBoundingClientRect(), t = document.querySelector('#w-track').getBoundingClientRect(); return [f.left - t.left, t.right - f.right, f.top - t.top, t.bottom - f.bottom].map((v) => Math.round(v * 10) / 10).join(); });
+  check(`${width}px: a trim of the whole clip lies 4px inside the bar all round`, inset === '4,4,4,4', inset);
   const knobs = [];
   for (const [sel, x] of [['#w-h-in', 0], ['#w-h-out', width - 1]]) {
     await page.mouse.move(x, b.y + 20); await page.waitForTimeout(100);
@@ -58,7 +61,7 @@ for (const width of [960, 1320, 1920]) {
     const to = x ? -100 : 100;
     await page.mouse.down(); await page.mouse.move(x + to, b.y + 20, { steps: 4 }); await page.waitForTimeout(100);
     const d = await tip('#w-bubble', sel); await page.mouse.up();
-    knobs.push((points(d, d.knob) && Math.abs(d.knob - x - to) < 5) || JSON.stringify(d));
+    knobs.push((points(d, d.knob) && Math.abs(d.knob - x - to) < 9) || JSON.stringify(d));
   }
   check(`${width}px: trim knobs at the window's edges show their time and can be dragged off them`, knobs.every((v) => v === true), knobs.join(' '));
   await page.keyboard.press('Escape'); await page.mouse.move(width / 2, 300); await page.waitForTimeout(100);

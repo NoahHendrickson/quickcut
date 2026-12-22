@@ -9,15 +9,16 @@ await page.evaluate((p) => window.__dropHandler({ payload: { type: 'drop', paths
 await page.waitForFunction(() => document.querySelector('#video').readyState >= 2, null, { timeout: 30000 });
 /** The seek bar lies along the bar's top edge, from one side of the window to the other, clear of the buttons;
     the labels are level with the buttons, and the space between them is empty. */
-const placed = async (name) => {
-  const r = await page.evaluate(() => {
+const placed = async (name, fill) => { // fill: the loop's or the trim's, which lies 4px inside the bar
+  const r = await page.evaluate((fill) => {
     const box = (q) => document.querySelector(q).getBoundingClientRect(), mid = (b) => b.top + b.height / 2;
     const bar = box('#watchbar'), track = box('#w-track'), time = box('#w-time'), total = box('#w-total'), play = box('#w-play');
     const tops = [...document.querySelectorAll('#watchbar button')].filter((b) => b.checkVisibility({ visibilityProperty: true })).map((b) => b.getBoundingClientRect().top);
     const gap = []; for (let x = time.right + 2; x < total.left - 2; x += 5) gap.push(document.elementFromPoint(x, mid(play)).className);
-    return { track: [track.left, track.right, track.top - bar.top], window: innerWidth, above: Math.min(...tops) - track.bottom, level: [mid(time) - mid(play), mid(total) - mid(play)], between: [...new Set(gap)].join() };
-  });
-  check(`${name}: the seek bar spans the window along the top of the bar, above the buttons`, r.track.join() === [0, r.window, 0].join() && r.above >= 8 && r.level.every((y) => y === 0) && r.between === 'pb-times', JSON.stringify(r));
+    return { track: [track.left, track.right, track.top - bar.top], window: innerWidth, above: Math.min(...tops) - track.bottom, level: [mid(time) - mid(play), mid(total) - mid(play)], between: [...new Set(gap)].join(),
+      gap: fill ? [box(fill).top - track.top, track.bottom - box(fill).bottom] : [4, 4] };
+  }, fill);
+  check(`${name}: the seek bar spans the window along the top of the bar, above the buttons`, r.track.join() === [0, r.window, 0].join() && r.above >= 8 && r.level.every((y) => y === 0) && r.between === 'pb-times' && r.gap.join() === '4,4', JSON.stringify(r));
 };
 const rows = [];
 for (const w of [960, 1100, 1200, 1320, 1440, 1600, 1920]) {
@@ -29,9 +30,9 @@ for (const w of [960, 1100, 1200, 1320, 1440, 1600, 1920]) {
       && buttons.every((b) => b.getBoundingClientRect().right <= right);
   }));
   await placed(`${w}px window`);
-  await page.click('#w-loop-btn'); await page.mouse.move(w / 2, 300); await placed(`${w}px window, loop`); await page.keyboard.press('x');
+  await page.click('#w-loop-btn'); await page.mouse.move(w / 2, 300); await placed(`${w}px window, loop`, '#w-loop'); await page.keyboard.press('x');
   const seek = await seekWidth();
-  await page.keyboard.press('t'); await page.waitForTimeout(100); await placed(`${w}px window, trim`); const trimming = [await seekWidth()];
+  await page.keyboard.press('t'); await page.waitForTimeout(100); await placed(`${w}px window, trim`, '#w-sel'); const trimming = [await seekWidth()];
   await page.evaluate(() => { document.querySelector('#w-trim-save .wide').textContent = ' for Discord'; }); trimming.push(await seekWidth()); // its longest label
   await page.evaluate(() => { document.querySelector('#w-trim-save').disabled = true; document.querySelector('#w-trim-save').textContent = 'Saving… 100%'; }); trimming.push(await seekWidth());
   await page.keyboard.press('Escape');
