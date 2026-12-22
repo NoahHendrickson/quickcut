@@ -260,7 +260,7 @@ body.empty #vframe { display: none; }
 .pb-icon:disabled, .pb-square:disabled { opacity: 0.35; cursor: default; }
 /* Playback icons at 20px with ~1.5px lines: crisp at 100% Windows scaling (the 16px versions blurred) */
 :is(.pb-icon, .pb-square, .pb-face) svg { width: 20px; height: 20px; stroke-width: 1.8; }
-/* Time labels: 17px is the size whose digits centre exactly on the seek bar's line at 100%, 150%
+/* Time labels: 17px is the size whose digits centre exactly on the row's middle at 100%, 150%
    and 200% scaling, and within half a pixel at 125% (measured on rendered pixels); 15px and 16px
    sit up to 0.8px off. */
 .pb-time { border: none; background: none; padding: 0; color: #fff; font: 400 17px/18px var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; display: inline-grid; }
@@ -594,10 +594,12 @@ select option { background: var(--float); }
 .about { display: flex; align-items: center; gap: 10px; padding-top: 10px; border-top: 1px solid var(--hairline); color: var(--text-2); }
 .about .text-btn { margin-left: auto; }
 
-/* ---------- Watch bar: one row of playback controls ---------- */
+/* ---------- Watch bar: the seek bar along its top edge, and a row of playback controls below ---------- */
 .pbar { display: flex; align-items: center; gap: 24px; padding: 14px; min-width: 0; }
-/* Bigger than the editor's controls: an 80px bar, 36px buttons with 22px icons and 15px text */
-#watchbar { box-sizing: border-box; height: 80px; padding-block: 21px 22px; --btn: 36px; --btn-text: 15px; }
+/* Bigger than the editor's controls: 36px buttons with 22px icons and 15px text. The top 28px are the
+   seek bar's at its thickest, so the bar (and the video above it) never changes size. */
+:root { --watchbar-h: 96px; }
+#watchbar { box-sizing: border-box; height: var(--watchbar-h); padding-block: 38px 22px; --btn: 36px; --btn-text: 15px; }
 #watchbar .pb-btn svg:not(.caret) { width: 18px; height: 18px; }
 #watchbar :is(.play-btn, .pb-icon, .pb-square, .pb-face) svg { width: 22px; height: 22px; }
 .pb-group { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
@@ -607,9 +609,10 @@ select option { background: var(--float); }
 /* Update: the icon with its dot, and how far along the download is */
 #btn-update[data-state="updating"] { width: auto; padding: 0 8px; display: flex; align-items: center; gap: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
 #btn-update:not([data-state="updating"]) #btn-update-amount { display: none; }
-#btn-update-amount { min-width: 38px; text-align: left; } /* 100%: the seek bar keeps its length as the number grows */
+#btn-update-amount { min-width: 38px; text-align: left; } /* 100%: nothing else in the bar moves as the number grows */
 #btn-update.menu-open { background: rgba(255, 255, 255, 0.12); }
-.pb-seek { flex: 1; min-width: 120px; display: flex; align-items: center; gap: 14px; }
+/* The time labels, at either end of the free space between the buttons */
+.pb-times { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 
 /* Volume: one button. Click the speaker to mute; on hover the button grows to hold the slider. */
 .pb-vol { display: flex; align-items: center; box-sizing: border-box; height: var(--btn, 32px); }
@@ -619,9 +622,12 @@ select option { background: var(--float); }
 .pb-vol .range-track { --knob: 9px; height: 24px; border-radius: 4px; background: rgba(255, 255, 255, 0.16); width: 0; overflow: hidden; opacity: 0; transition: width 0.15s, opacity 0.15s, margin 0.15s; }
 .pb-vol:is(:hover, :focus-within) .range-track { width: 80px; overflow: visible; opacity: 1; margin: 0 5px 0 1px; }
 
-/* Seek bar. Playing: a 4px blue line with a round knob. With a loop or a trim: 24px thick, a 3px knob at each
-   end of the fill, and the playhead is a pin. Every knob is centred on its time, so the track and the fills run
-   4.5px (half a knob's end) past the first and last moment. Wherever you grab, the area is 32px high.
+/* Seek bar, from one side of the window to the other along the top of the Watch bar. Playing: a 4px blue line
+   with a round knob. With a loop or a trim: 28px thick (it grows downwards), and the playhead is a pin whose head
+   stands over the video. The fill lies 4px inside it all round (--gap) with a 3px knob at each end. Every knob is
+   centred on its time, so a fill runs 4.5px (half a knob's end) past its first and last moment, and the track
+   8.5px past the video's, to the window's edges.
+   Wherever you grab, the area is 32px high: it starts 8px above the line, over the video.
    --rise (0 to 1) is the whole morph between the two: the track thickens, the round knob lifts off and becomes
    the pin's head, a loop grows out of the knob, and a trim out of the played part. It runs the same way back.
    app.js sets --p (the playhead), --la / --lb (the loop) and --sa / --sb (the trim), all 0 to 1 along the bar. */
@@ -634,32 +640,35 @@ select option { background: var(--float); }
   --thick: 4px;
   --knob-d: 14px;
   --rise: 0;
+  --gap: calc(4px * var(--rise));
   --on: min(1, var(--rise) * 1000);               /* 1 as soon as the morph is under way */
   --l0: calc(var(--p, 0) + (var(--la, 0) - var(--p, 0)) * var(--rise));
   --l1: calc(var(--p, 0) + (var(--lb, 0) - var(--p, 0)) * var(--rise));
   --s0: calc(var(--sa, 0) * var(--rise));
   --s1: calc(var(--p, 0) + (var(--sb, 1) - var(--p, 0)) * var(--rise));
-  position: relative; flex: 1; min-width: 0; height: 32px; margin: 0 4.5px; cursor: pointer; touch-action: none;
+  position: absolute; left: 8.5px; right: 8.5px; top: -8px; height: 32px; cursor: pointer; touch-action: none;
   transition: --thick var(--morph) var(--morph-ease), --knob-d var(--morph) var(--morph-ease), --rise var(--morph) var(--morph-ease);
 }
+#w-scrub::before { content: ""; position: absolute; inset: 0 -8.5px; } /* grabbed right at the window's edges too */
 #w-scrub:hover { --knob-d: 16px; --morph: 0.25s; }
 #w-scrub.drag { --knob-d: 18px; }
-body:is(.quicktrim, .looping) #w-scrub { --thick: 24px; --knob-d: 9px; --rise: 1; --morph: 0.5s; }
+body:is(.quicktrim, .looping) #w-scrub { --thick: 28px; --knob-d: 9px; --rise: 1; --morph: 0.5s; }
 @media (prefers-reduced-motion: reduce) { body #w-scrub#w-scrub { --morph: 0s; } }
-#w-track, #w-loop, #w-sel { position: absolute; top: calc(16px - var(--thick) / 2); height: var(--thick); }
-#w-track, #w-loop, #w-sel, #w-progress { border-radius: calc((1 - var(--rise)) * var(--thick) / 2 + var(--rise) * 4px); }
-#w-track { left: -4.5px; right: -4.5px; background: rgba(255, 255, 255, 0.12); }
-#w-progress { position: absolute; inset: 0 auto 0 0; width: calc(4.5px + (100% - 9px) * var(--p, 0)); background: var(--accent); opacity: calc(1 - var(--rise)); }
+#w-track { position: absolute; top: 8px; height: var(--thick); }
+#w-loop, #w-sel { position: absolute; top: calc(8px + var(--gap)); height: calc(var(--thick) - 2 * var(--gap)); }
+#w-loop, #w-sel { border-radius: calc((1 - var(--rise)) * var(--thick) / 2 + var(--rise) * 4px); }
+#w-track { left: -8.5px; right: -8.5px; background: rgba(255, 255, 255, 0.12); }
+#w-progress { position: absolute; inset: 0 auto 0 0; width: calc((8.5px + (100% - 17px) * var(--p, 0)) * min(1, var(--p, 0) * 100000)); /* nothing before the knob at 0:00 */ background: var(--accent); opacity: calc(1 - var(--rise)); }
 body.via-trim #w-progress { opacity: calc(1 - var(--on)); } /* the trim's fill takes over from it */
 #w-loop, #w-sel { box-sizing: content-box; opacity: 0; pointer-events: none; z-index: 1; }
-/* The playhead: the round knob, and the pin's stem that it draws out behind it */
-#w-head { position: absolute; left: calc(100% * var(--p, 0)); top: -8px; width: 9px; height: 33px; margin-left: -4.5px; pointer-events: none; z-index: calc(4 + 6 * round(nearest, 1 - var(--rise), 1)); transition: opacity 0.08s; }
-#w-head i { position: absolute; left: calc(4.5px - var(--knob-d) / 2); top: calc(24px - 19.5px * var(--rise) - var(--knob-d) / 2); width: var(--knob-d); height: var(--knob-d); border-radius: 50%; background: #fff; box-shadow: 0 0 1px 1px rgba(0, 0, 0, calc(0.28 * (1 - var(--rise)))); pointer-events: none; }
-#w-head::after { content: ""; position: absolute; left: 3px; width: 3px; top: calc(24px - 19.5px * var(--rise)); bottom: calc(9px * (1 - var(--rise))); border-radius: 0 0 1.5px 1.5px; background: #fff; opacity: min(1, var(--rise) * 8); }
+/* The playhead: the round knob, and the pin's stem that it draws out behind it. */
+#w-head { position: absolute; left: calc(100% * var(--p, 0)); top: -4px; width: 9px; height: 33px; margin-left: -4.5px; pointer-events: none; z-index: calc(4 + 6 * round(nearest, 1 - var(--rise), 1)); transition: opacity 0.08s; }
+#w-head i { position: absolute; left: calc(4.5px - var(--knob-d) / 2); top: calc(14px - 9.5px * var(--rise) - var(--knob-d) / 2); width: var(--knob-d); height: var(--knob-d); border-radius: 50%; background: #fff; box-shadow: 0 0 1px 1px rgba(0, 0, 0, 0.28); pointer-events: none; }
+#w-head::after { content: ""; position: absolute; left: 3px; width: 3px; top: calc(14px - 9.5px * var(--rise)); bottom: calc(19px * (1 - var(--rise))); border-radius: 0 0 1.5px 1.5px; background: #fff; opacity: min(1, var(--rise) * 8); }
 /* Loop ends and trim knobs: one at each end of the fill, there once the bar is thick enough to hold them */
-.w-handle, .w-lhandle { position: absolute; top: 4px; width: 9px; height: 24px; margin-left: -4.5px; display: grid; place-items: center; cursor: ew-resize; z-index: 5; opacity: 0; pointer-events: none; }
-.w-handle::before, .w-lhandle::before { content: ""; position: absolute; inset: -4px -9.5px -8px; } /* easier to grab; above it is the pin's head */
-.w-handle i, .w-lhandle i { width: 3px; height: 18px; border-radius: 1.5px; background: #fff; pointer-events: none; transform: scaleY(var(--rise)); }
+.w-handle, .w-lhandle { position: absolute; top: 8px; width: 9px; height: 28px; margin-left: -4.5px; display: grid; place-items: center; cursor: ew-resize; z-index: 5; opacity: 0; pointer-events: none; }
+.w-handle::before, .w-lhandle::before { content: ""; position: absolute; inset: -4px -9.5px -6px; } /* easier to grab; above it is the pin's head */
+.w-handle i, .w-lhandle i { width: 3px; height: 14px; border-radius: 1.5px; background: #fff; pointer-events: none; transform: scaleY(var(--rise)); }
 body.via-loop .w-lhandle, body.via-trim .w-handle { opacity: clamp(0, var(--rise) * 2 - 0.8, 1); }
 body.looping:not(.quicktrim) .w-lhandle, body.quicktrim .w-handle { pointer-events: auto; }
 #w-la { left: calc(100% * var(--l0)); }
@@ -716,7 +725,7 @@ body.quicktrim .w-normal, body:not(.quicktrim) .w-quick { visibility: hidden; }
 .nudge [aria-disabled="true"] { opacity: 0.45; cursor: default; }
 #w-quick-edit:has(#w-trim-save:disabled) .nudge { display: none; }
 #watchbar .narrow { display: none; }
-#w-sel { left: calc(100% * var(--s0)); width: calc(100% * (var(--s1) - var(--s0))); margin-left: -4.5px; padding-right: calc(4.5px + 4.5px * var(--rise)); background: var(--accent); } /* like the Trim button and the editor's trim */
+#w-sel { left: calc(100% * var(--s0)); width: calc(100% * (var(--s1) - var(--s0))); margin-left: calc(-8.5px + 4px * var(--rise)); padding-right: calc(8.5px + 0.5px * var(--rise)); background: var(--accent); } /* like the Trim button and the editor's trim */
 body.via-trim #w-sel { opacity: var(--on); }
 /* With knobs on the bar (trim or loop) the playhead is a pin: a round head on a stem as wide as the
    knobs that ends level with them. It passes behind them, so at either end it rises out of the knob. Its head can be dragged. */
@@ -725,7 +734,7 @@ body:is(.quicktrim, .looping) #w-head::before { content: ""; position: absolute;
 body.knobtip #w-head { opacity: 0; transition: none; }
 .w-quick .group { display: flex; align-items: center; gap: 8px; }
 
-/* The seek bar comes first: as the window narrows, lower-priority controls compact or step out
+/* As the window narrows, lower-priority controls compact or step out
    (all of them have keyboard shortcuts; the tooltips still name them). */
 #w-speed-btn { font-size: 0; gap: 0; } /* the value (1.0 ▾) already says it's the speed */
 @media (max-width: 1700px) {
@@ -754,7 +763,7 @@ body.knobtip #w-head { opacity: 0; transition: none; }
 
 /* The bar is docked along the bottom of the window, with the video above it. In full screen it lies over
    the bottom edge of the picture instead, and hides like an auto-hiding Dock (see wakeControls). */
-#watchbar { position: relative; z-index: 20; background: var(--surface); border-top: 1px solid var(--line); }
+#watchbar { position: relative; z-index: 20; background: var(--surface); } /* the seek bar is its top edge */
 body.fullscreen #stage { background: #000; }
 body.fullscreen #watchbar {
   position: absolute;
@@ -816,7 +825,7 @@ body.mode-watch:not(.idle).near-left #clip-prev.can, body.mode-watch:not(.idle).
   transition: opacity 0.12s ease-in, transform 0.12s ease-in, visibility 0s 0.12s;
 }
 #clips.open { opacity: 1; transform: none; visibility: visible; transition: opacity 0.16s ease-out, transform 0.16s ease-out; }
-body.fullscreen #clips { bottom: 92px; } /* above the bar, which lies over the picture */
+body.fullscreen #clips { bottom: calc(var(--watchbar-h) + 12px); } /* above the bar, which lies over the picture */
 body:not(.mode-watch) #clips { display: none; }
 .clips-head { display: flex; align-items: center; gap: 6px; height: 28px; margin-bottom: 8px; color: var(--text-2); font-weight: 500; }
 .clips-head > svg { width: 16px; height: 16px; flex-shrink: 0; }
@@ -831,7 +840,7 @@ body:not(.mode-watch) #clips { display: none; }
 #clips-row .vcard.current .vthumb::before { content: "Watching"; position: absolute; top: 6px; left: 6px; z-index: 1; padding: 1px 6px; border-radius: 4px; background: var(--accent); color: #fff; font: 500 11px/16px var(--sans); }
 
 /* Notifications sit above the bar while it's showing */
-body.fullscreen.mode-watch:not(.idle) #toast { bottom: 71px; }
+body.fullscreen.mode-watch:not(.idle) #toast { bottom: calc(var(--watchbar-h) + 14px); }
 body.fullscreen.mode-watch.idle #stage { cursor: none; }
 
 .keys-title { font-size: 12px; font-weight: 500; color: var(--text-3); margin-bottom: -6px; }
@@ -915,7 +924,7 @@ table.keys td:first-child { width: 44%; white-space: nowrap; color: var(--text);
   transform: translateX(-50%);
   padding: 5px 11px;
   border: none;
-  border-radius: 13px;
+  border-radius: 13px 13px var(--corner-r, 13px) var(--corner-l, 13px); /* set by placeTip near the window's edges */
   background: #0b0b0b;
   color: #fff;
   font: 500 12px/16px var(--sans);
@@ -926,13 +935,13 @@ table.keys td:first-child { width: 44%; white-space: nowrap; color: var(--text);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
   z-index: 9;
 }
-.tip::after { content: ""; position: absolute; left: calc(50% + var(--tail)); top: calc(100% - 1px); width: 32px; height: 8px; margin-left: -16px; /* a short, sturdy tail: wide base, round tip */ background: inherit; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 8'%3E%3Cpath d='M0 0C7.6 0 10.1 1.1 11.7 3.4C12.9 5.3 13.8 7.2 16 7.2C18.2 7.2 19.1 5.3 20.3 3.4C21.9 1.1 24.4 0 32 0Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 8'%3E%3Cpath d='M0 0C7.6 0 10.1 1.1 11.7 3.4C12.9 5.3 13.8 7.2 16 7.2C18.2 7.2 19.1 5.3 20.3 3.4C21.9 1.1 24.4 0 32 0Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+.tip::after { content: ""; clip-path: inset(0 var(--cut-r, 0px) 0 var(--cut-l, 0px)); position: absolute; left: calc(50% + var(--tail)); top: calc(100% - 1px); width: 32px; height: 8px; margin-left: -16px; /* a short, sturdy tail: wide base, round tip */ background: inherit; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 8'%3E%3Cpath d='M0 0C7.6 0 10.1 1.1 11.7 3.4C12.9 5.3 13.8 7.2 16 7.2C18.2 7.2 19.1 5.3 20.3 3.4C21.9 1.1 24.4 0 32 0Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 8'%3E%3Cpath d='M0 0C7.6 0 10.1 1.1 11.7 3.4C12.9 5.3 13.8 7.2 16 7.2C18.2 7.2 19.1 5.3 20.3 3.4C21.9 1.1 24.4 0 32 0Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
 .tip small { display: block; font: 400 10px/14px var(--sans); color: rgba(255, 255, 255, 0.62); }
 #w-bubble.tip.loop { background: var(--yellow); color: #1e1e1e; }
 /* Where the tail's tip lands */
-#w-hover.tip { bottom: 33px; }                                /* over the round knob */
-#w-bubble.tip { bottom: 36px; }                               /* over a knob */
-body:is(.quicktrim, .looping) #w-hover.tip { bottom: 48px; }  /* above the playhead dot */
+#w-hover.tip { bottom: 39px; }                                /* over the round knob */
+#w-bubble.tip { bottom: 32px; }                               /* over a knob */
+body:is(.quicktrim, .looping) #w-hover.tip { bottom: 44px; }  /* above the playhead dot */
 #tl-hover.tip, #tl-bubble.tip { top: -1px; }
 /* Hugeicons are drawn for a 1.5 stroke; high-resolution screens show them as designed.
    (The heavier stroke is only for 100% scaling, where thin lines blur.) */

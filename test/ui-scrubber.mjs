@@ -49,7 +49,7 @@ await at(8); await away();
 await page.keyboard.press('x'); await page.waitForTimeout(100);
 await page.click('#w-loop-btn'); await away();
 const loop = await look();
-check('a loop: 24px with the pin, and nothing else in the bar moves', loop.thick === 24 && loop.knob === 9 && loop.shows === '0,1,0,1,0' && loop.still === rest.still && loop.right === rest.right, JSON.stringify(loop));
+check('a loop: 28px with the pin, and nothing else in the bar moves', loop.thick === 28 && loop.knob === 9 && loop.shows === '0,1,0,1,0' && loop.still === rest.still && loop.right === rest.right, JSON.stringify(loop));
 await page.locator('#watchbar').screenshot({ path: `${SHOTS}/78-scrubber-loop.png` });
 await page.keyboard.press('t'); await page.waitForTimeout(700);
 const swapped = await look();
@@ -64,7 +64,7 @@ check('the same thin line as before', JSON.stringify(plain) === JSON.stringify(b
 await at(8);
 f = await film('t');
 const trim = await look();
-check('a trim starts at the beginning and ends at the playhead', trim.trim.join() === '0,8' && trim.thick === 24 && trim.shows === '0,0,1,0,1' && trim.still === rest.still, JSON.stringify(trim));
+check('a trim starts at the beginning and ends at the playhead', trim.trim.join() === '0,8' && trim.thick === 28 && trim.shows === '0,0,1,0,1' && trim.still === rest.still, JSON.stringify(trim));
 check('over half a second, and the seek bar keeps its length', f.ms > 200 && f.ms < 600 && f.jump === 0 && trim.bar === rest.bar && trim.right === rest.right, JSON.stringify(f));
 // -1s / +1s at each end
 const press = async (end, by) => { await page.click(`#w-nudge-${end} [data-by="${by}"]`); await page.waitForTimeout(150); return [...(await look()).trim, Math.round((await page.evaluate(() => document.querySelector('#video').currentTime)) * 10) / 10].join(); };

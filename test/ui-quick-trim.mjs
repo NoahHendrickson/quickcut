@@ -11,10 +11,9 @@ const st = () => page.evaluate(() => {
     quick: document.body.classList.contains('quicktrim'),
     info: `${document.querySelector('#w-time').textContent} → ${document.querySelector('#w-total').textContent}`,
     knobGap: (() => { const k = document.querySelector('#w-h-in').getBoundingClientRect(); const h = document.querySelector('#w-head').getBoundingClientRect(); return Math.round((h.left + h.width / 2) - k.right); })(),
-    // Vertical centres (px): the line, the knobs and both time labels should agree
-    centres: ['#w-track', '#w-h-in', '#w-time', '#w-total'].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return Math.round((r.top + r.height / 2) * 10) / 10; }),
+    // Vertical centres (px): the line and the knobs should agree, and both time labels with the buttons
+    centres: ['#w-track', '#w-h-in', '#w-time', '#w-total', '#w-play'].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return Math.round((r.top + r.height / 2) * 10) / 10; }),
     barH: Math.round(document.querySelector('#watchbar').getBoundingClientRect().height),
-    oneLine: Math.abs(document.querySelector('#w-scrub').getBoundingClientRect().top - document.querySelector('#w-play').getBoundingClientRect().top) < 30,
     t: Number(v.currentTime.toFixed(3)), paused: v.paused,
     saved: document.querySelector('#w-quick-done').hidden ? null : document.querySelector('#w-saved-name').textContent,
     trimButton: document.querySelector('#w-trim').offsetParent !== null,
@@ -41,6 +40,10 @@ await log('watch');
 await page.click('#w-trim');
 await page.waitForTimeout(200);
 await log('quick trim open');
+{
+  const { centres: [line, knob, ...row], barH } = await st();
+  check('the line and its knobs are level, and so are the labels and the buttons below', line === knob && row.every((y) => y === row[0]) && line < row[0] && barH === 96, JSON.stringify({ line, knob, row, barH }));
+}
 await dragTo('#w-h-in', 0.27, '63-quick-trim-drag');
 await log('dragged start');
 const startT = await page.evaluate(() => document.querySelector('#video').currentTime); // the knob's exact (frame) time

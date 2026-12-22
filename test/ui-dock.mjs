@@ -38,6 +38,9 @@ const bar = await page.locator('#watchbar').boundingBox();
 await page.mouse.move(bar.x + 300, bar.y + bar.height / 2);
 await page.waitForTimeout(1600);
 console.log('mouse resting on bar  -> still shown after 1.6s:', !(await idle()));
+// So does the part of the seek bar's grab area that lies over the picture
+await page.mouse.move(bar.x + 300, bar.y - 6); await page.waitForTimeout(1600);
+check('full screen: mouse resting on the top of the seek bar keeps the bar', !(await idle()));
 // Leaving the window hides it right away
 await page.mouse.move(600, 300); await page.waitForTimeout(50);
 const t1 = Date.now();
